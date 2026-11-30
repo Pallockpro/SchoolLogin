@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quick Access</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="page__header">
+      <p class="eyebrow">School sign-in</p>
+      <h1>Quick Access</h1>
+      <p class="lede">
+        Open your school accounts without typing a password. Each tab above
+        goes straight to that site's own Google sign-in — if you're already
+        signed in to Google on this device, it finishes on its own.
+      </p>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="School sites">
+      <button
+        class="tab"
+        type="button"
+        role="tab"
+        data-site="skyward"
+        data-url="https://skyward.iscorp.com/p12edupulaskiwi/web/seplog01.w"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5v-13Z" />
+          <path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5v-13Z" />
+        </svg>
+        Skyward
+      </button>
+      <button
+        class="tab"
+        type="button"
+        role="tab"
+        data-site="securly"
+        data-url="https://flex.securly.com/"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M12 3.5 5 6.2v5.1c0 4.6 3 7.6 7 9.2 4-1.6 7-4.6 7-9.2V6.2L12 3.5Z" />
+          <path d="m9.3 12.2 1.9 1.9 3.6-3.9" />
+        </svg>
+        Securly Flex
+      </button>
+    </nav>
+
+    <section class="panel" id="panel">
+      <p class="panel__hint">Pick a tab above — it opens in its own browser tab and stays there.</p>
+      <p class="panel__status" id="panel-status" hidden></p>
+    </section>
+
+    <footer class="page__footer">
+      <p>
+        <strong>Nothing is stored here.</strong> This page keeps no passwords
+        and no account data. Google's own sign-in screen refuses to load
+        inside an embedded frame on any site, by design — so instead each tab
+        above opens or re-focuses one real browser tab per site. Click the
+        same tab again to jump straight back to it rather than opening a
+        duplicate. The automatic sign-in itself comes entirely from your
+        browser's existing Google session.
+      </p>
+      <p class="last-opened" id="last-opened" hidden></p>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
