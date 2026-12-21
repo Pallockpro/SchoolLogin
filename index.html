@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Chase's Crafting</title>
+<meta name="claude:search" content="A blocky mining, crafting and building game that runs in the browser. Make named worlds in side-on 2D or full first-person 3D, gather wood and ore, craft tools, survive the night, find ruin towers and light the Sky Beacon. Colourful chunky pixel look. Survival sandbox, voxel game, creative building.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fredoka@5.3.1/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fredoka@5.3.1/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fredoka@5.3.1/700.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="game"></canvas>
+
+<div id="titleScreen" class="overlay show">
+  <h1 class="logo"><span class="l1">Chase's</span><span class="l2">Crafting</span><span class="splash" id="splash">Now in 2D and 3D!</span></h1>
+  <div class="stack menuIn">
+    <button class="btn big" id="btnStart">Play</button>
+    <div class="row pair"><button class="btn gray" id="btnHow">How to play</button><button class="btn gray" id="btnSettings">Settings</button></div>
+  </div>
+  <div class="best menuIn" id="bestTime"></div>
+  <div class="rotateTip">Tip: turn your phone sideways for the best view</div>
+</div>
+
+<div id="worlds" class="overlay dim">
+  <div class="panel wide" id="worldPanel">
+    <form id="newWorld" autocomplete="off">
+      <h2>New world</h2>
+      <label class="lab" for="nwName">What do you want to call it?</label>
+      <input class="field" id="nwName" maxlength="28" spellcheck="false">
+      <fieldset class="kinds"><legend class="lab">World type</legend>
+        <label class="kind"><input type="radio" name="kind" value="3d" checked><canvas id="art3" aria-hidden="true"></canvas><b>3D world</b></label>
+        <label class="kind"><input type="radio" name="kind" value="2d"><canvas id="art2" aria-hidden="true"></canvas><b>2D world</b></label>
+      </fieldset>
+      <fieldset class="seg" id="modeRow"><legend class="lab">Mode</legend>
+        <label><input type="radio" name="mode" value="survival" checked><span>Survival</span></label><label><input type="radio" name="mode" value="creative"><span>Creative</span></label>
+      </fieldset>
+      <p class="note" id="kindNote"></p>
+      <details><summary>World seed (optional)</summary><input class="field" id="nwSeed" maxlength="32" placeholder="Leave empty for a random world" aria-label="World seed" spellcheck="false"></details>
+      <div class="acts"><button class="btn gray small" type="button" data-back>Back</button><button class="btn small grow" type="submit" id="btnCreate">Create world</button></div>
+    </form>
+    <section id="myWorlds" hidden>
+      <h2>Your worlds <span class="count" id="worldCount"></span></h2>
+      <div id="worldList"></div>
+    </section>
+    <p class="note warn" id="saveNote" role="status"></p>
+  </div>
+</div>
+
+<div id="settings" class="overlay dim">
+  <div class="panel slim">
+    <h2>Settings</h2>
+    <button class="btn gray" id="btnSound">Sound: On</button>
+    <label class="set" for="setRd"><span>3D view distance</span><output id="outRd"></output></label><input type="range" id="setRd" min="3" max="12" step="1">
+    <label class="set" for="setSens"><span>3D look speed</span><output id="outSens"></output></label><input type="range" id="setSens" min="20" max="300" step="5">
+    <p class="note">A shorter view distance runs faster on older computers and phones.</p>
+    <div class="acts"><button class="btn small grow" data-back>Done</button></div>
+  </div>
+</div>
+
+<div id="howTo" class="overlay dim">
+  <div class="panel">
+    <h2>How to play</h2>
+    <div class="tabs"><button type="button" data-tab="3d" aria-pressed="true">3D worlds</button><button type="button" data-tab="2d" aria-pressed="false">2D worlds</button></div>
+    <div class="howGrid" id="how3">
+      <div>
+        <h3>Controls</h3>
+        <div class="keys touchOnly">
+          <span><span class="k">Joystick</span></span><span>Walk · push all the way forward to sprint</span>
+          <span><span class="k">Drag</span></span><span>Look around</span>
+          <span><span class="k">Tap</span></span><span>Place block · eat · open · hit a creature</span>
+          <span><span class="k">Hold</span></span><span>Mine the block in the crosshair</span>
+          <span><span class="k">▲</span> <span class="k">▼</span></span><span>Jump / sneak · in creative, double-tap ▲ to fly</span>
+          <span><span class="k">Backpack</span></span><span>Inventory &amp; crafting</span>
+        </div>
+        <div class="keys deskOnly">
+          <span><span class="k">W</span> <span class="k">A</span> <span class="k">S</span> <span class="k">D</span></span><span>Move</span>
+          <span><span class="k">Mouse</span></span><span>Look (arrow keys work too)</span>
+          <span><span class="k">Space</span></span><span>Jump · swim up</span>
+          <span><span class="k">Shift</span> / <span class="k">C</span></span><span>Sprint / sneak</span>
+          <span><span class="k">Left Click</span></span><span>Mine · attack</span>
+          <span><span class="k">Right Click</span></span><span>Place · eat · open · draw bow (hold)</span>
+          <span><span class="k">E</span></span><span>Inventory &amp; crafting</span>
+          <span><span class="k">1</span>–<span class="k">9</span> / Wheel</span><span>Pick hotbar slot</span>
+          <span><span class="k">Q</span> / <span class="k">V</span></span><span>Drop item / see your character</span>
+          <span><span class="k">T</span> or <span class="k">/</span></span><span>Chat &amp; commands (try <b>/help</b>)</span>
+          <span><span class="k">Space</span> ×2</span><span>Fly (creative) · <span class="k">C</span> to go down</span>
+        </div>
+      </div>
+      <div>
+        <h3>Your goal</h3>
+        <ol class="steps">
+          <li><b>Chop a tree</b>, craft planks, a crafting table and a pickaxe.</li>
+          <li><b>Dig for ore.</b> Coal and iron are common; gold and diamonds hide deep down.</li>
+          <li><b>Survive the night.</b> Grubbers chase you, Thornbacks shoot, Skitters pounce and Boomcaps explode. They hate lamps and torches.</li>
+          <li><b>Follow the arrow</b> at the top of the screen to ruin towers. Each one hides a <b>Star Shard</b>.</li>
+          <li>Bring <b>3 Star Shards</b> back and light the <b>Sky Beacon</b> where you started.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="howGrid" id="how2" hidden>
+      <div>
+        <h3>Controls</h3>
+        <div class="keys touchOnly">
+          <span><span class="k">Joystick</span></span><span>Move · push to the edge to sprint · push up to jump</span>
+          <span><span class="k">▲</span> <span class="k">▼</span></span><span>Jump · swim · climb ladders up / down</span>
+          <span><span class="k">Tap</span></span><span>Place block · eat · open chest · talk · attack</span>
+          <span><span class="k">Hold</span></span><span>Mine blocks · keep attacking · draw the bow</span>
+          <span><span class="k">Backpack</span></span><span>Inventory &amp; crafting</span>
+          <span><span class="k">Pinch</span></span><span>Zoom in / out</span>
+        </div>
+        <div class="keys deskOnly">
+          <span><span class="k">A</span> <span class="k">D</span></span><span>Move left / right</span>
+          <span><span class="k">W</span> / <span class="k">Space</span></span><span>Jump · swim · climb ladders</span>
+          <span><span class="k">S</span> / <span class="k">Shift</span></span><span>Climb down / sprint</span>
+          <span><span class="k">Left Click</span></span><span>Mine blocks · attack</span>
+          <span><span class="k">Right Click</span></span><span>Place · eat · open chests · talk · bow (hold)</span>
+          <span><span class="k">E</span></span><span>Inventory &amp; crafting</span>
+          <span><span class="k">1</span>–<span class="k">9</span> / Wheel</span><span>Pick hotbar slot</span>
+          <span><span class="k">Q</span> / <span class="k">M</span></span><span>Drop item / mute</span>
+          <span><span class="k">Ctrl</span> + Wheel</span><span>Zoom in / out (<span class="k">0</span> resets)</span>
+        </div>
+      </div>
+      <div>
+        <h3>Your goal</h3>
+        <ol class="steps">
+          <li><b>Punch trees</b> for logs, then craft planks, a crafting table and tools.</li>
+          <li><b>Survive the night.</b> Monsters come out after sunset.</li>
+          <li><b>Explore villages</b> (house icons on the map). Elder chests hold <b>Ender Eyes</b>. You can also craft them from diamonds and gold.</li>
+          <li>Find the <b>Ancient Portal</b> (purple marker) and place <b>3 Ender Eyes</b> in its frames.</li>
+          <li>In the End, <b>break the crystals</b> that heal the <b>Void Dragon</b>, then defeat it to win.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="acts center"><button class="btn small" data-back>Got it</button></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay dim">
+  <div class="panel slim stack">
+    <h2 id="pauseName">Paused</h2>
+    <p id="pauseInfo"></p>
+    <button class="btn" id="btnResume">Resume</button>
+    <button class="btn gray" id="btnPauseHow">How to play</button>
+    <button class="btn gray" id="btnPauseSet">Settings</button>
+    <button class="btn gray" id="btnQuit">Save and quit</button>
+  </div>
+</div>
+
+<div id="chat"><div id="chatLog" role="log" aria-live="polite"></div><form id="chatForm" autocomplete="off"><div id="chatSug" hidden></div><input class="field" id="chatIn" maxlength="200" placeholder="Say something, or type / for commands" aria-label="Chat and commands" spellcheck="false"></form></div>
+
+<div id="gameOver" class="overlay">
+  <h1>You Died!</h1>
+  <div class="cause" id="deathCause">Slain by a Zombie</div>
+  <div class="statCard" id="deathStats"></div>
+  <div class="stack">
+    <button class="btn" id="btnAgain">Respawn</button>
+    <button class="btn gray small" id="btnMenu1" style="min-width:200px">Main Menu</button>
+  </div>
+</div>
+
+<div id="victory" class="overlay">
+  <canvas id="fx"></canvas>
+  <div class="content">
+    <div class="vTitle" id="vTitle">VICTORY</div>
+    <div class="vSub" id="vSub">The Void Dragon has fallen. The End is yours.</div>
+    <div class="vStats" id="vStats"></div>
+    <div class="vBtns stack" id="vBtns">
+      <button class="btn" id="btnAgain2">Keep Playing</button>
+      <button class="btn gray small" id="btnMenu2" style="min-width:200px">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<div id="inv" class="overlay">
+  <div class="invWrap">
+    <div class="invCol" id="craftCol">
+      <h3><span id="craftTitle">Crafting</span><span class="tag" id="stationTag">Hand</span></h3>
+      <div class="craftList" id="craftList"></div>
+    </div>
+    <div class="invCol" id="invMain">
+      <button class="closeX" id="invClose" title="Close (E)">✕</button>
+      <div class="invTop">
+        <div class="charBox"><canvas id="charCv" width="120" height="132"></canvas></div>
+        <div>
+          <h3 style="margin-bottom:6px"><span>Armor</span></h3>
+          <div class="slot armor" data-k="armor" id="armorSlot"></div>
+        </div>
+        <div class="invStats" id="invStats"></div>
+      </div>
+      <h3><span>Inventory</span></h3>
+      <div class="grid" id="gridMain"></div>
+      <div class="hotbarSep"></div>
+      <div class="grid" id="gridHot"></div>
+      <div class="hintLine deskOnly">Click to pick up / place · Right-click for half / one · Shift-click to quick-move · Shift-click a recipe to craft many</div>
+      <div class="hintLine touchOnly">Tap an item to pick it up, tap a slot to put it down · Tap a recipe to craft</div>
+    </div>
+    <div class="invCol" id="chestCol" style="display:none">
+      <h3><span id="chestTitle">Chest</span></h3>
+      <div class="grid" id="gridChest"></div>
+    </div>
+  </div>
+</div>
+
+<div id="zoomUI"><button id="zOut" title="Zoom out (−)" aria-label="Zoom out">−</button><button id="zIn" title="Zoom in (+)" aria-label="Zoom in">+</button></div>
+<div id="touchUI">
+  <div id="tJoy"><div class="ring"><svg viewBox="0 0 100 100"><path d="M16 50l8-6v12zM84 50l-8-6v12zM50 14l-6 8h12z"/></svg></div><div class="knob"></div></div>
+  <div class="tbtn" id="tDown" data-key="KeyS"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></div>
+  <div class="tbtn" id="tJump" data-key="Space"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></div>
+  <div class="tbtn" id="tInv"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg></div>
+  <div class="tbtn" id="tChat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></div>
+  <div class="tbtn" id="tPause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></div>
+</div>
+<div id="held"><img alt=""><span class="n"></span></div>
+<div id="tip"><div class="t"></div><div class="d"></div></div>
+<div id="fade"></div>
+<div id="flash"></div>
+<button id="muteBtn" title="Mute (M)">🔊</button>
+
+<script src="js/core.js"></script>
+<script src="js/world2d.js"></script>
+<script src="js/entities2d.js"></script>
+<script src="js/game.js"></script>
+<script src="js/render2d.js"></script>
+<script src="js/audio-title.js"></script>
+<script src="js/worlds.js"></script>
+<script src="js/commands.js"></script>
+<script src="js/engine3d.js"></script>
+<script src="js/main.js"></script>
+<script src="js/boot.js"></script>
+</body>
+</html>
