@@ -25,7 +25,7 @@ addEventListener('keydown', e => {
   if (!first) return;
   if (STATE === 'playing') {
     initAudio();
-    if ((code === 'KeyT' || e.code === 'Slash') && !invOpen && G.is3D) { e.preventDefault(); openChat(e.code === 'Slash' ? '/' : ''); return; }
+    if ((code === 'KeyT' || e.code === 'Slash') && !invOpen) { e.preventDefault(); openChat(e.code === 'Slash' ? '/' : ''); return; }
     if (G.is3D && invOpen && GUI3.key(code)) return;
     if (G.is3D && code === 'KeyG' && !invOpen) { GOALS3.show(); return; }
     if (G.is3D && !invOpen) GAME3D.key(code); if (code === 'KeyW' && G.is3D) { const n = performance.now(); if (n - tapW < 260) keys.dash = true; tapW = n; }   // tap forward twice to sprint

@@ -19,6 +19,19 @@ const idb = (mode, fn) => new Promise((res, rej) => { const t = DB.transaction([
 async function listWorlds() { await openStore(); const a = DB ? await idb('readonly', m => m.getAll()) : [...MEMDB.meta.values()]; return a.sort((x, y) => y.played - x.played); }
 async function getWorld(id) { return DB ? idb('readonly', (m, d) => d.get(id)) : MEMDB.data.get(id); }
 async function deleteWorld(id) { if (DB) await idb('readwrite', (m, d) => { m.delete(id); d.delete(id); }); else { MEMDB.meta.delete(id); MEMDB.data.delete(id); } }
+// ---- names: what you and your friends see in the lists
+const NAMEMAX = 28, tidyName = t => [...String(t).replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, NAMEMAX).join('').trim();
+async function renameWorld(id, name) {
+  if (CUR && CUR.id === id) { CUR.name = name; NET.renamed(name); await saveNow(); return; }
+  if (DB) await idb('readwrite', m => { const q = m.get(id); q.onsuccess = () => { if (q.result) m.put(Object.assign(q.result, { name })); }; }); else if (MEMDB.meta.has(id)) MEMDB.meta.get(id).name = name;
+}
+// type over a name where it stands. Enter or clicking away keeps it, Escape does not. An empty name changes nothing.
+function editName(label, card, id, done) {
+  if (label.dataset.editing) return; label.dataset.editing = 1; const old = label.textContent, i = document.createElement('input'); i.className = 'tx'; i.maxLength = NAMEMAX; i.value = old; i.spellcheck = false; i.autocomplete = 'off'; i.setAttribute('aria-label', 'World name');
+  if (card) { label.style.visibility = 'hidden'; card.append(i); } else { label.style.display = 'none'; label.after(i); } let over = false;
+  const end = async keep => { if (over) return; over = true; const name = tidyName(i.value), change = keep && name && name !== old; i.remove(); delete label.dataset.editing; label.style.visibility = label.style.display = ''; if (!change) return; label.textContent = name; if (done) done(name); try { await renameWorld(id, name); } catch (e) { saveFail(e); label.textContent = old; if (done) done(old); } };
+  i.onkeydown = e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } }; i.onkeyup = e => e.stopPropagation(); i.onblur = () => end(true); i.focus(); i.select();
+}
 function saveNow() {
   if (!CUR || !G || G.isTitle || !G.player || STATE === 'transition' || STATE === 'loading') return Promise.resolve();
   saveT = 0; saveNow.last = Date.now(); const meta = Object.assign(CUR, { played: Date.now(), day: G.dayCount });
@@ -66,8 +79,8 @@ function renderWorlds(list) {
   const box = $('worldList'); box.textContent = '';
   for (const w of list) {
     const el = document.createElement('div'); el.className = 'wcard'; el.dataset.id = w.id;
-    el.innerHTML = '<button class="wplay" type="button"><canvas aria-hidden="true"></canvas><span class="wtx"><b></b><span class="wmeta"></span><span class="wago"></span></span></button><button class="wdel" type="button">Delete</button>';
-    if (w.shot) { const im = new Image(); im.alt = ''; im.src = w.shot; el.querySelector('canvas').replaceWith(im); } else worldArt(el.querySelector('canvas'), w.kind, w.seed); el.querySelector('b').textContent = w.name;
+    el.innerHTML = '<button class="wplay" type="button"><canvas aria-hidden="true"></canvas><span class="wtx"><b></b><span class="wmeta"></span><span class="wago"></span></span></button><span class="wacts"><button class="wname" type="button">Rename</button><button class="wdel" type="button">Delete</button></span>';
+    if (w.shot) { const im = new Image(); im.alt = ''; im.src = w.shot; el.querySelector('canvas').replaceWith(im); } else worldArt(el.querySelector('canvas'), w.kind, w.seed); el.querySelector('b').textContent = w.name; el.querySelector('.wname').onclick = () => editName(el.querySelector('b'), el, w.id, n => { w.name = n; el.querySelector('.wplay').setAttribute('aria-label', 'Play ' + n); });
     el.querySelector('.wmeta').innerHTML = `<i class="${w.kind === '3d' ? 'k3' : 'k2'}">${w.kind === '3d' ? '3D' : '2D'}</i>${w.mode === 'creative' ? 'Creative' : 'Survival'}, day ${+w.day || 1}`; el.querySelector('.wago').textContent = 'Played ' + ago(w.played);
     el.querySelector('.wplay').setAttribute('aria-label', 'Play ' + w.name); el.querySelector('.wplay').onclick = () => playWorld(w);
     const del = el.querySelector('.wdel'); let t = 0;
@@ -83,7 +96,7 @@ function syncNew() {
 }
 function createWorld() {
   const kind = radio('kind'); if (kind === '3d' && !GAME3D) { $('kindNote').textContent = 'This browser cannot run 3D worlds (WebGL 2 is missing). Try a 2D world instead.'; return; }
-  const name = ($('nwName').value.trim() || $('nwName').placeholder).slice(0, 28);
+  const name = tidyName($('nwName').value) || $('nwName').placeholder;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser not to clear worlds when space runs low
   launch({ id: Date.now().toString(36) + (Math.random() * 1e6 | 0).toString(36), name, kind, mode: kind === '3d' ? radio('mode') : 'survival', seed: seedOf($('nwSeed').value), gen: 2, created: Date.now(), played: Date.now(), day: 1 }, null);
 }
@@ -100,7 +113,7 @@ function launch(meta, data) {
   else { fade.textContent = data ? `Opening ${meta.name}...` : `Creating ${meta.name}...`; fade.style.transition = 'opacity .25s'; fade.style.opacity = 1; }
   setTimeout(() => {
     try {
-      CUR = meta.remote ? null : meta; document.body.classList.toggle('mode3d', d3); if (d3) { VOICE3.forget(); GUI3.reset(); $('chatLog').textContent = ''; $('pops').textContent = ''; GAME3D.start(meta, data); if (meta.remote) { G.fresh = false; G.remote = meta; SHARE.started(); } } else { if (GAME3D) GAME3D.stop(); newGame(meta.seed, data); saveNow(); }
+      CUR = meta.remote ? null : meta; document.body.classList.toggle('mode3d', d3); $('chatLog').textContent = ''; if (d3) { VOICE3.forget(); GUI3.reset(); $('pops').textContent = ''; GAME3D.start(meta, data); if (meta.remote) { G.fresh = false; G.remote = meta; SHARE.started(); } } else { if (GAME3D) GAME3D.stop(); newGame(meta.seed, data); saveNow(); }
     } catch (e) { console.error(e); CUR = null; L0.classList.remove('show'); enterTitle(); }
     launching = false; if (!d3) setTimeout(() => { fade.style.transition = 'opacity .9s'; fade.style.opacity = 0; }, 60);
   }, d3 ? 60 : 280);
@@ -143,11 +156,12 @@ async function graphicsLost() {
   $('lostNote').textContent = id ? `This happens when the device needs its graphics chip for something else. “${CUR.name}” is saved. Continue to go on where you were.` : 'This happens when the device needs its graphics chip for something else.'; $('lost').classList.add('show');
   $('btnLost').onclick = () => { try { if (id) sessionStorage.setItem('chasesCrafting.resume', id); } catch (e) { } location.reload(); };
 }
+$('btnName').onclick = () => { if (!CUR) return; $('btnName').hidden = true; editName($('pauseName'), null, CUR.id); const i = $('pauseName').nextElementSibling; i.addEventListener('blur', () => { $('btnName').hidden = !CUR; }); };
 async function resumeWorld() { let id = null; try { id = sessionStorage.getItem('chasesCrafting.resume'); sessionStorage.removeItem('chasesCrafting.resume'); } catch (e) { } if (!id) return; const w = (await listWorlds().catch(() => [])).find(q => q.id === id); if (w) playWorld(w); }
 function changeOption(fn) { if (GAME3D) { fn(GAME3D.OPT); GAME3D.saveOpt(); } syncSettings(); }
 function pauseGame() {
   if (STATE !== 'playing') return; closeInventory(true); STATE = 'paused'; closeChat(false); mouse.l = mouse.r = false; if (G.is3D) { GAME3D.unlock(); snapWorld(); } saveNow();
-  $('pauseName').textContent = CUR ? CUR.name : G.remote ? G.remote.name : ''; $('btnQuit').textContent = G.remote ? 'Leave this World' : 'Save and Quit to Title'; $('pauseNet').textContent = ''; NET.chip(); NET.people($('pausePeople')); const p = G.player; $('btnGoals').parentElement.classList.toggle('solo', !G.is3D); $('btnGoals').hidden = !G.is3D;
+  $('pauseName').textContent = CUR ? CUR.name : G.remote ? G.remote.name : ''; $('btnName').hidden = !CUR; $('btnQuit').textContent = G.remote ? 'Leave this World' : 'Save and Quit to Title'; $('pauseNet').textContent = ''; NET.chip(); NET.people($('pausePeople')); const p = G.player; $('btnGoals').parentElement.classList.toggle('solo', !G.is3D); $('btnGoals').hidden = !G.is3D;
   $('pauseInfo').textContent = `Day ${G.dayCount}  ·  ${G.is3D ? `X ${Math.floor(p.x)}  Y ${Math.floor(p.y)}  Z ${Math.floor(p.z)}` : 'Time ' + fmtTime(G.toEnd ?? G.run)}  ·  Seed ${G.seed}`; hideAll(); $('pause').classList.add('show');
 }
 // a small picture of what you were looking at, for the world list

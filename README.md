@@ -101,7 +101,9 @@ python server.py
 3. When it says **READY**, open the GitHub page. **Multiplayer** is now under Singleplayer, for you and for everybody else. It can take a minute to show up.
 4. The first time, everybody creates an account and picks a skin.
 5. Start one of your 3D worlds and choose **Open to Friends** in the pause menu, or use **Multiplayer → Host**.
-6. Friends press **Multiplayer** and type your username.
+6. Friends press **Multiplayer** and pick your world from the list, or type your username.
+
+**Names:** friends see your world's name in the list. Change it any time with **Rename**: under Singleplayer, under Multiplayer, or in the pause menu while they are playing.
 
 **How the page finds the server.** Every start gives a new address. `server.py` saves it in this repository, in a branch of its own called `server-address`, and the page reads it there. Your files and the main branch are not touched. Anybody who opens the page while the server is on can create an account, so remove strangers with `/kick name`.
 
