@@ -122,6 +122,8 @@ const waterFS = HEAD + `in vec2 vT; flat in float vLay, vKind, vFace; in vec3 vL
     g += vec2(1.0,.35)*cos(dot(p, vec2(1.0,.35))*1.1 + uTime*1.1)*.045; g += vec2(-.5,.95)*cos(dot(p, vec2(-.5,.95))*1.7 + uTime*1.4)*.035; g += vec2(.75,-.8)*cos(dot(p, vec2(.75,-.8))*3.1 + uTime*2.)*.024;
     vec2 q = p*2.2 + uTime*vec2(.35,.22); float a = vn(q); g += vec2(vn(q+vec2(.35,0.)) - a, vn(q+vec2(0.,.35)) - a)*.19;
     return normalize(vec3(-g.x*k, 1., -g.y*k)); }
+  // the sun on the water: single pixels that sparkle up close, a smooth streak far away
+  float glint(vec3 r, float d){ float far = pow(max(dot(r, uLit), 0.), 300.)*.8, near = 0.; if (d < 44.) { vec2 q = (floor(vW.xz*8.) + .5)/8.; vec3 n = waveN(q, d); vec2 j = vec2(vn(q*7.3 + 3.), vn(q*7.3 + 71.)) - .5; n = normalize(n + vec3(j.x, 0., j.y)*.16); vec3 v = normalize(vP + vec3(q.x - vW.x, 0., q.y - vW.z)); near = smoothstep(.988, .998, dot(reflect(v, n), uLit))*smoothstep(.42, .72, vn(q*5.1 + uTime*1.3)); } return mix(near, far, smoothstep(20., 44., d)); }
   void main(){ vec4 t = texture(uTex, vec3(vT, vLay)); vec3 alb = pow(t.rgb, vec3(2.2)), n = faceN(vFace, vP), v = normalize(vP); float d = length(vP);
     if (vKind != 4.) { vec3 L = lightAt(vP, n, vL.x, vL.y, vL.z*2., .3, gl_FragCoord.xy), c = alb*L*1.08 + vec3(.03,.10,.17)*vL.x*L*.35; vec3 r = reflect(v, n); c = mix(c, skyCol(vec3(r.x, abs(r.y), r.z))*vL.x*vL.x, .1 + .5*pow(1. - abs(dot(v, n)), 4.)); c += uLitC*pow(max(dot(r, uLit), 0.), 120.)*gSun*2.; c = fogged(c, vP); o = finish(mix(c, skyCol(v), uFade), t.a); return; }
     bool top = vFace > 1.5 && vFace < 2.5; if (top) n = waveN(vW.xz, d); bool below = dot(v, n) > 0.; if (below) n = -n;
@@ -140,9 +142,9 @@ const waterFS = HEAD + `in vec2 vT; flat in float vLay, vKind, vFace; in vec3 vL
       for (int i = 0; i < 22; i++) { p += r*st; vec4 q = uVPm*vec4(p, 1.); if (q.w < .05) break; vec3 s = q.xyz/q.w; if (abs(s.x) > 1. || abs(s.y) > 1.) break; vec2 u = s.xy*.5+.5; float sz = lin(texture(uDepth, u).r), pz = lin(s.z*.5+.5); if (sz < pz - .02 && sz > pz - st*2.4 - .4) { hu = u; hit = 1.; break; } st *= 1.17; }
       if (hit > .5) { vec2 e = smoothstep(vec2(0.), vec2(.12), hu)*smoothstep(vec2(0.), vec2(.12), 1. - hu); ref = mix(ref, texture(uScene, hu).rgb, e.x*e.y); } }
 #endif
-    c = mix(c, ref, clamp(fr, 0., 1.)); c += uLitC*pow(max(dot(r, uLit), 0.), 340.)*sun*7.; c = fogged(c, vP); o = finish(mix(c, skyCol(v), uFade), 1.);
+    c = mix(c, ref, clamp(fr, 0., 1.)); c += uLitC*(below ? 0. : glint(r, d))*sun*3.4; c = fogged(c, vP); o = finish(mix(c, skyCol(v), uFade), 1.);
 #else
-    vec3 c = mix(alb*L*.9 + vec3(.004,.03,.05)*L, ref, clamp(fr, 0., 1.)); c += uLitC*pow(max(dot(r, uLit), 0.), 200.)*sun*3.; c = fogged(c, vP); o = finish(mix(c, skyCol(v), uFade), mix(.72, .97, fr));
+    vec3 c = mix(alb*L*.9 + vec3(.004,.03,.05)*L, ref, clamp(fr, 0., 1.)); c += uLitC*(below ? 0. : glint(r, d))*sun*1.5; c = fogged(c, vP); o = finish(mix(c, skyCol(v), uFade), mix(.72, .97, fr));
 #endif
   }`;
 

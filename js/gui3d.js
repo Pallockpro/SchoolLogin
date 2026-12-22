@@ -30,7 +30,7 @@ const dot = c => pics['d' + c] || (pics['d' + c] = cv0(DIA, { k: '#0b0d14', c, w
 // ---------------------------------------------------------------------
 //  HUD (drawn on the flat canvas over the 3D view)
 // ---------------------------------------------------------------------
-let selX = null, nameT = 0, nameSel = -1, nameId = 0, hpWas = 20, hpT = 0, info = false, fps = 0, fpsT = 0, fpsN = 0, hideHud = false, trackY = 0, goalWas = '', goalIn = 1; const pops = new Array(9).fill(0), stacks = new Array(9).fill(null);
+let selX = null, nameT = 0, nameSel = -1, nameId = 0, hpWas = 20, hpT = 0, info = false, fps = 0, fpsT = 0, fpsN = 0, hideHud = false, trackY = 0, trackWas = -1, goalWas = '', goalIn = 1; const pops = new Array(9).fill(0), stacks = new Array(9).fill(null);
 const barK = () => { const cw = VIEW.cw, d = VIEW.dpr; if (!TOUCH) return k; const narrow = cw < 640; return Math.max(1, Math.min(k * 1.2, Math.floor((narrow ? cw - 14 : cw - 344) / 182 * d) / d)); };
 function bar() { const b = barK(), w = 182 * b, x = Math.round((VIEW.cw - w) / 2), narrow = TOUCH && VIEW.cw < 640; return { b, x, y: VIEW.ch - 22 * b - (narrow ? 166 : TOUCH ? 6 : 0) - 1 * b, w }; }
 function hit(x, y) { const B = bar(); if (y < B.y - 4 || y > B.y + 22 * B.b + 6) return -1; const i = Math.floor((x - B.x - B.b) / (20 * B.b)); return i >= 0 && i < 9 ? i : -1; }
@@ -43,7 +43,7 @@ function hud(dt) {
   // hurt and low-health glow at the edges
   const low = p.alive && !G.creative && p.hp <= 6 ? .2 + Math.sin(skyClock * 5) * .1 : 0, vig = Math.max(G.hurtFlash, low); if (vig > 0) { const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .38, W / 2, H / 2, Math.max(W, H) * .72); g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(190,0,0,${Math.min(.55, vig)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
   if (hideHud || STATE === 'paused') return; const free = p.alive && !invOpen && STATE === 'playing';
-  marker(c, K, W, H, dt); tracker(c, K, dt);
+  marker(c, K, W, H, dt); tracker(c, K, dt); if (TOUCH && trackY !== trackWas) { trackWas = trackY; subsEl.style.top = `calc(${Math.round(trackY / K)}*var(--k) + ${4 * k}px)`; }
   if (free) cross(c, K, W, H, p);
   // hotbar
   c.fillStyle = 'rgba(16,16,20,.62)'; c.fillRect(X + b, Y + b, 180 * b, 20 * b); c.fillStyle = '#101013'; c.fillRect(X + b, Y, 180 * b, b); c.fillRect(X + b, Y + 21 * b, 180 * b, b); c.fillRect(X, Y + b, b, 20 * b); c.fillRect(X + 181 * b, Y + b, b, 20 * b);
@@ -64,7 +64,7 @@ function hud(dt) {
   // name of the item you picked, then short messages
   const id = p.held ? p.held.id : 0; if (p.sel !== nameSel || id !== nameId) { nameSel = p.sel; nameId = id; nameT = 2; } nameT -= dt; const up = Y - (G.creative ? 22 : 40) * b;
   if (nameT > 0 && id) { c.globalAlpha = Math.min(1, nameT * 2.5); text(c, ITEM[id].n, W / 2, up, b, '#fff', 'center'); c.globalAlpha = 1; }
-  let ty = up - 14 * b; for (let i = G.toasts.length - 1; i >= Math.max(0, G.toasts.length - 3); i--) { const t = G.toasts[i]; c.globalAlpha = clamp(Math.min(t.t * 2.5, (t.max - t.t) * 6 + .1), 0, 1); for (const l of wrap(c, t.text, b, W - 16 * b).reverse()) { text(c, l, W / 2, ty, b, t.color, 'center'); ty -= 11 * b; } } c.globalAlpha = 1;
+  let ty = up - (!TOUCH && subsEl.classList.contains('show') ? 34 : 14) * b; for (let i = G.toasts.length - 1; i >= Math.max(0, G.toasts.length - 3); i--) { const t = G.toasts[i]; c.globalAlpha = clamp(Math.min(t.t * 2.5, (t.max - t.t) * 6 + .1), 0, 1); for (const l of wrap(c, t.text, b, W - 16 * b).reverse()) { text(c, l, W / 2, ty, b, t.color, 'center'); ty -= 11 * b; } } c.globalAlpha = 1;
   if (free && !TOUCH && !chatOpen && !GAME3D.locked() && !GAME3D.free) { const t = 'Click to look around', w = c.measureText(t).width; c.font = `${8 * K}px ChasePixel`; const q = c.measureText(t).width; c.fillStyle = 'rgba(0,0,0,.66)'; c.fillRect(W / 2 - q / 2 - 6 * K, H * .6 - 5 * K, q + 12 * K, 17 * K); text(c, t, W / 2, H * .6, K, '#fff', 'center'); }
   if (info) { const q = p, a = GAME3D.aim, L0 = [`${fps} fps  ·  ${['Fast', 'Fancy', 'Shaders'][GAME3D.tier]} graphics at ${Math.round(GAME3D.scale * 100)}%`, `X ${q.x.toFixed(1)}  Y ${q.y.toFixed(1)}  Z ${q.z.toFixed(1)}`, `${GAME3D.placeName()}  ·  Day ${G.dayCount}`, `${GAME3D.chunks} chunks  ·  ${G.mobs.length} creatures`, `Seed ${G.seed}`, a ? `Looking at ${BLOCK[a.id].n}  ${a.x} ${a.y} ${a.z}` : '']; L0.forEach((l, i) => { if (!l) return; c.font = `${8 * K}px ChasePixel`; const w = c.measureText(l).width; c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(4 * K, trackY + (4 + i * 11) * K, w + 4 * K, 11 * K); text(c, l, 6 * K, trackY + (6 + i * 11) * K, K, '#e8e8e8'); }); }
 }
@@ -98,7 +98,7 @@ function tracker(c, K, dt) {
 // ---------------------------------------------------------------------
 //  Inventory, crafting, furnace, chest and creative screens
 // ---------------------------------------------------------------------
-const root = $('inv3'), wrapEl = $('iwrap'), grid = new Array(9).fill(null), book = { tab: 'all', only: false, page: 0, on: true, ghost: null };
+const subsEl = $('subs'), root = $('inv3'), wrapEl = $('iwrap'), grid = new Array(9).fill(null), book = { tab: 'all', only: false, page: 0, on: true, ghost: null };
 let mode = { kind: 'inv', key: null }, next = null, view = '', ctab = 'build', find = '', hover = null, drag = null, lastTap = { k: '', t: 0 };
 const at = (x, y, w, h) => `left:calc(${x}*var(--k));top:calc(${y}*var(--k));` + size(w, h), size = (w, h) => w ? `width:calc(${w}*var(--k));height:calc(${h}*var(--k));` : '';
 const inner = s => !s ? '' : `<img src="${iconURL(s.id)}" alt="">` + (s.n > 1 ? `<b>${s.n}</b>` : '') + (s.d !== undefined && ITEM[s.id].dur && s.d < ITEM[s.id].dur ? `<u><i style="width:${Math.max(8, s.d / ITEM[s.id].dur * 100)}%;background:hsl(${s.d / ITEM[s.id].dur * 120} 100% 45%)"></i></u>` : '');
@@ -131,11 +131,12 @@ function takeResult(many) {
   } if (n) { sfx('craft'); render(); }
 }
 function emptyGrid() { for (let i = 0; i < 9; i++) if (grid[i]) { const s = grid[i], left = addToSlots(G.player.inv, s.id, s.n, INV_ORDER); if (left) GAME3D.throwItem(Object.assign({}, s, { n: left })); grid[i] = null; } }
+const slim = () => document.body.classList.contains('slim');
 // recipe book: lay the ingredients out for you
 function lay(r, many) {
-  const same = result() === r; book.ghost = null; if (r.big && !big()) { emptyGrid(); book.ghost = r; sfx('no'); render(); return; } if (!same) emptyGrid(); let n = 0;
+  const same = result() === r; book.ghost = null; if (r.big && !big()) { emptyGrid(); book.ghost = r; sfx('no'); if (slim()) book.on = false; render(); return; } if (!same) emptyGrid(); let n = 0;
   while (n < (many ? 64 : 1)) { const q = BLOCKS3.plan(r, G.player.inv); if (!q || q.some((id, i) => id !== null && grid[i] && (grid[i].id !== id || grid[i].n >= maxStack(id)))) break; q.forEach((id, i) => { if (id === null) return; removeItem(G.player.inv, id, 1); if (grid[i]) grid[i].n++; else grid[i] = { id, n: 1 }; }); n++; }
-  if (!n && !same) { book.ghost = r; sfx('no'); } else sfx('click'); render();
+  if (!n && !same) { book.ghost = r; sfx('no'); } else sfx('click'); if (slim()) book.on = false; render();
 }
 function render() {
   if (!invOpen) return; const p = G.player, ch = chestKey && G.world.chests.get(chestKey); if (ch) mode = { kind: 'chest' }; const v = mode.kind; let h = ''; const pan = (w, t, b, cls = '') => `<div class="pan ${cls}" style="${size(w, t)}">${b}${X()}</div>`;
@@ -148,7 +149,7 @@ function render() {
     else { const L0 = all().filter(i => ctab === 'find' ? i.n.toLowerCase().includes(find.toLowerCase()) : ctabOf(i) === ctab); body = (ctab === 'find' ? `<input class="srch" id="cFind" placeholder="Search" aria-label="Search items" value="${find.replace(/["&<]/g, '')}">` : `<span class="t" style="${at(8, 6)}">${CTABS[ctab][1]}</span>`) + `<div class="scroll" id="cGrid" style="${at(8, 17, 178, 90)}">${L0.map(i => `<div class="s3 st" data-k="g${i.id}">${inner({ id: i.id, n: 1 })}</div>`).join('')}</div>`; }
     let hot = ''; for (let i = 0; i < 9; i++) hot += slot(p.inv[i], 'i' + i, 8 + i * 18, 111, i === p.sel ? 'cur' : ''); h = `<div class="cre"><div class="ctabs">${tabs}</div>${pan(195, 136, body + hot)}</div>`;
   } else h = (book.on ? bookHTML() : '') + pan(176, 166, `${[0, 1, 2, 3].map(i => slot(p.arm[i], 'a' + i, 7, 7 + i * 18, '', ghostArm(i))).join('')}<div class="dollbox" style="${at(27, 8, 49, 70)}"><canvas id="charCv3"></canvas></div><span class="t" style="${at(97, 6)}">Crafting</span>${gridHTML(97, 17, 2)}${arrow(135, 28)}${resHTML(155, 26, 1)}${bookBtn(104, 60)}${shards()}${bag(83)}`, 'main');
-  const keep = $('cGrid') ? $('cGrid').scrollTop : 0, same = view === v + ctab; view = v + ctab; wrapEl.className = 'iwrap ' + v; wrapEl.innerHTML = h; if (same && $('cGrid')) $('cGrid').scrollTop = keep; if (hover) { const k0 = hover.dataset && hover.dataset.k; hover = k0 ? wrapEl.querySelector(`[data-k="${k0}"]`) : null; } tick(); held(); tip(hover);
+  const keep = $('cGrid') ? $('cGrid').scrollTop : 0, same = view === v + ctab; view = v + ctab; wrapEl.className = 'iwrap ' + v + (book.on && (v === 'inv' || v === 'table') ? ' hasbook' : ''); wrapEl.innerHTML = h; if (same && $('cGrid')) $('cGrid').scrollTop = keep; if (hover) { const k0 = hover.dataset && hover.dataset.k; hover = k0 ? wrapEl.querySelector(`[data-k="${k0}"]`) : null; } tick(); held(); tip(hover);
 }
 const shards = () => { if (G.creative) return ''; const n = Math.min(3, countItem(G.player.inv, I.SHARD) + G.shards); return `<div class="shs" data-tip2="Star Shards: ${n} of 3" style="${at(130, 62)}">${[0, 1, 2].map(i => `<img class="${i < n ? '' : 'no'}" src="${iconURL(I.SHARD)}" alt="">`).join('')}</div>`; };
 const gridHTML = (x, y, n) => { const g = book.ghost && !(book.ghost.big && !big()) ? BLOCKS3.layoutOf(book.ghost) : null; let h = ''; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const i = b * 3 + a, o = g && g[i]; h += slot(grid[i], 'x' + i, x + a * 18, y + b * 18, o && !grid[i] ? 'want' : '', o ? `<img src="${iconURL(o[0])}" alt="">` : ''); } return h; };
@@ -157,7 +158,7 @@ function bookHTML() {
   const inv = G.player.inv, L0 = BLOCKS3.RC.map((r, i) => [r, i]).filter(([r]) => TABS[book.tab][2](r.out[0])).map(([r, i]) => [r, i, (!r.big || big()) && !!BLOCKS3.plan(r, inv, grid)]).filter(q => !book.only || q[2]); L0.sort((a, b) => b[2] - a[2]); const pages = Math.max(1, Math.ceil(L0.length / 20)); book.page = clamp(book.page, 0, pages - 1);
   return `<div class="pan book" style="${size(147, 166)}"><div class="btabs">${Object.entries(TABS).map(([id, [ic, n]]) => `<button type="button" class="btab${id === book.tab ? ' on' : ''}" data-b="${id}" data-tip2="${n}" aria-label="${n}"><img src="${iconURL(ic)}" alt=""></button>`).join('')}</div><div class="bin2"><span class="t" style="${at(4, 4)}">Recipes</span><button type="button" class="only${book.only ? ' on' : ''}" id="bOnly" style="${at(64, 2, 66, 12)}">${book.only ? 'Can make' : 'Show all'}</button>
     <div class="rgrid">${L0.slice(book.page * 20, book.page * 20 + 20).map(([r, i, ok]) => `<div class="rc${ok ? ' ok' : ''}${r === book.ghost || r === result() ? ' on' : ''}" data-r="${i}">${inner({ id: r.out[0], n: r.out[1] })}</div>`).join('') || '<p>Nothing to make yet. Gather some wood!</p>'}</div>
-    <div class="pg"><button type="button" data-p="-1" aria-label="Previous page"${book.page ? '' : ' disabled'}>◀</button><span>${book.page + 1}/${pages}</span><button type="button" data-p="1" aria-label="Next page"${book.page < pages - 1 ? '' : ' disabled'}>▶</button></div></div></div>`;
+    <div class="pg"><button type="button" data-p="-1" aria-label="Previous page"${book.page ? '' : ' disabled'}>◀</button><span>${book.page + 1}/${pages}</span><button type="button" data-p="1" aria-label="Next page"${book.page < pages - 1 ? '' : ' disabled'}>▶</button></div></div>${slim() ? '<button type="button" class="x" id="bookB" aria-label="Close the recipe book">✕</button>' : ''}</div>`;
 }
 // moving parts of an open furnace; called every frame
 function tick() { const f = furnace(); if (!f || !invOpen || !$('fArr')) return; if (f.dirty) { f.dirty = false; render(); return; } $('fArr').style.width = f.cook / BLOCKS3.COOK * 100 + '%'; $('fFire').style.height = (f.burn > 0 ? Math.max(12, f.burn / f.max * 100) : 0) + '%'; }
@@ -205,7 +206,7 @@ function key(code) {
 }
 // ask for a table or furnace screen the next time the inventory opens
 function use(kind, k0) { next = { kind, key: k0 }; }
-function open() { root.classList.add('show'); hover = drag = null; mode = next || { kind: G.creative ? 'creative' : 'inv' }; next = null; book.ghost = null; book.page = 0; if (document.body.classList.contains('slim') && !TOUCH) book.on = false; render(); }
+function open() { root.classList.add('show'); hover = drag = null; mode = next || { kind: G.creative ? 'creative' : 'inv' }; next = null; book.ghost = null; book.page = 0; if (slim()) book.on = false; render(); }
 function close() { if (G && G.is3D && G.player && G.player.inv && G.player.alive) emptyGrid(); root.classList.remove('show'); hover = drag = next = null; elTip.style.display = 'none'; }
 
 // ---------------------------------------------------------------------

@@ -627,7 +627,8 @@ function updateP(dt) {
   if (ctl && JOY.active) { mx = JOY.x; mz = -JOY.y; run = Math.hypot(JOY.x, JOY.y) > .95 && mz > .6; }
   const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; } const jump = K('Space'); p.sneak = !!(K('KeyC') && !p.fly);
   run = run && mz > 0 && (p.food > 6 || G.creative) && !p.sneak; p.run = run && l > .1;
-  const wet = p.wet = inBlock(p, i => i === T.WATER), lad = !p.fly && inBlock(p, i => i === T.LADDER);
+  const dry = !p.wet, wet = p.wet = inBlock(p, i => i === T.WATER); if (wet && dry && p.vy < -5 && !p.boat) { sfx('splash'); for (let i = 0; i < 22; i++) { const a = Math.random() * TAU, v = 1 + Math.random() * 2; part3(p.x + Math.cos(a) * .4, p.y + .5, p.z + Math.sin(a) * .4, Math.cos(a) * v, 2 + Math.random() * 3, Math.sin(a) * v, .7, .07, '#dff1ff', 12); } }
+  const lad = !p.fly && inBlock(p, i => i === T.LADDER);
   let sp = p.fly ? (run ? 19 : 10) : run ? 6.1 : p.sneak ? 1.6 : 4.4; if (wet && !p.fly) sp *= .55; if (p.bow > 0 || p.eat > 0) sp *= .4;
   const s = Math.sin(p.yaw), c = Math.cos(p.yaw), tx = (mx * c - mz * s) * sp, tz = (-mx * s - mz * c) * sp, k = 1 - Math.exp(-dt * (p.fly ? 7 : p.onGround ? 14 : wet ? 6 : 3.2)); p.vx += (tx - p.vx) * k; p.vz += (tz - p.vz) * k;
   if (p.fly) { const v = ((jump ? 1 : 0) - (K('KeyC') ? 1 : 0)) * 9; p.vy += (v - p.vy) * (1 - Math.exp(-dt * 9)); }
@@ -786,7 +787,16 @@ const dayCurve3 = t => .18 + .82 * smooth(clamp((Math.sin(sunAngle(t)) + .16) / 
 // remember where everything was, so drawing can glide between ticks
 function snap() { const p = G.player; p.ox = p.x; p.oy = p.y; p.oz = p.z; p.oanim = p.anim; p.obob = p.bob; for (const m of G.mobs) { m.ox = m.x; m.oy = m.y; m.oz = m.z; m.oyaw = m.yaw; m.oanim = m.anim; } for (const b of G.boats) { b.ox = b.x; b.oy = b.y; b.oz = b.z; b.oyaw = b.yaw; } for (const L0 of [G.drops, G.proj]) for (const d of L0) { d.ox = d.x; d.oy = d.y; d.oz = d.z; d.oa = d.a; } }
 // little signs of life: torch flames, drifting petals, fireflies
+// quiet background sounds that fit the place: wind and birds by day, crickets at night, drips and rumbles underground
+let ambT = 4;
+function murmur(dt) {
+  ambT -= dt; if (ambT > 0) return; const p = G.player, sky = getL(F(p.x), F(p.y + 1.6), F(p.z), 1), b = column(F(p.x), F(p.z)).b;
+  if (sky < 3 && p.y < 44) { sfx(Math.random() < .3 ? 'ambCave' : 'ambDrip'); ambT = 4 + Math.random() * 9; }
+  else if (sky < 9) ambT = 3; else if (G.isNight) { sfx(b === 3 || b === 4 || Math.random() < .25 ? 'ambWind' : 'ambCricket'); ambT = 1.5 + Math.random() * 5; }
+  else { sfx(b === 3 || b === 4 || b === 5 || b === 0 || Math.random() < .3 ? 'ambWind' : 'ambBird'); ambT = 4 + Math.random() * 8; }
+}
 function ambient(dt) {
+  murmur(dt);
   const p = G.player; for (let i = 0; i < 26; i++) { const x = F(p.x + (Math.random() - .5) * 24), y = F(p.y + (Math.random() - .5) * 14), z = F(p.z + (Math.random() - .5) * 24), id = get(x, y, z); if (id === T.TORCH) { let ox = .5, oz = .5, up = .66; if (!S3[get(x, y - 1, z)]) { up = .8; if (S3[get(x + 1, y, z)]) ox = .8; else if (S3[get(x - 1, y, z)]) ox = .2; else if (S3[get(x, y, z + 1)]) oz = .8; else oz = .2; } part3(x + ox, y + up, z + oz, (Math.random() - .5) * .1, .35 + Math.random() * .3, (Math.random() - .5) * .1, .5 + Math.random() * .4, .055, Math.random() < .6 ? '#ffb43a' : '#ff7a24', -.4, { glow: 1.6 }); if (Math.random() < .3) part3(x + ox, y + up + .1, z + oz, 0, .5, 0, 1.1, .06, '#5a5a62', -.3); } else if (id === T.PLEAVES && Math.random() < .5 && !get(x, y - 1, z)) part3(x + Math.random(), y - .05, z + Math.random(), .5 + Math.random() * .4, -.5, .2, 5, .07, Math.random() < .5 ? '#f6bdd2' : '#ffd9e6', .12, { sway: 1 }); }
   if (G.isNight && Math.random() < dt * 5) { const x = p.x + (Math.random() - .5) * 30, z = p.z + (Math.random() - .5) * 30, y = F(p.y) + 1 + Math.random() * 3; if (get(F(x), F(y), F(z)) === 0 && getL(F(x), F(y), F(z), 1) > 12) part3(x, y, z, (Math.random() - .5) * .5, .1, (Math.random() - .5) * .5, 4, .05, '#d8ff7a', 0, { glow: 2.4, sway: 1, blink: 1 }); }
 }

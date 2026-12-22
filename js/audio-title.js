@@ -61,6 +61,11 @@ function sfx(name, arg) {
   const now = AC.currentTime; if (lastSfx[name] && now - lastSfx[name] < .035) return; lastSfx[name] = now;
   try {
     if (typeof arg === 'string' && matSfx(name, arg)) return;
+    if (G && !G.is3D) switch (name) {   // 2D worlds keep their own sounds
+      case 'pickup': tone(620 + Math.random() * 120, .08, 'sine', .1, 1.6); return;
+      case 'chest': tone(200, .14, 'triangle', .09, 1.5); noise(.12, .07, 500); return;
+      case 'bow': noise(.09, .14, 2200, 'highpass'); tone(380, .12, 'triangle', .07, .5); return;
+    }
     switch (name) {
       case 'dig': noise(.07, .1, 700 + Math.random() * 900); break;
       case 'step': noise(.05, .045, 420 + Math.random() * 260); break;

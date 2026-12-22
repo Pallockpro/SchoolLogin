@@ -117,9 +117,10 @@ body.touch .keys.touchOnly{display:grid}
 .scroll{position:absolute;overflow-y:scroll;display:grid;grid-template-columns:repeat(9,calc(18*var(--k)));grid-auto-rows:calc(18*var(--k));scrollbar-width:thin;scrollbar-color:#c6c6c6 #6b6b6b;align-content:start}.srch{position:absolute;left:calc(8*var(--k));top:calc(3*var(--k));width:calc(120*var(--k));height:calc(13*var(--k));padding:calc(2*var(--k))}
 #held{width:calc(16*var(--k))}body.mode3d #held{width:calc(16*var(--k));height:calc(16*var(--k))}body.mode3d #held img{width:100%;height:100%;image-rendering:pixelated;filter:drop-shadow(var(--k) calc(2*var(--k)) 0 rgba(0,0,0,.35))}body.mode3d #held .n{font:var(--fs)/1 var(--px);color:#fff;text-shadow:var(--k) var(--k) 0 #3e3e3e;right:0;bottom:0}
 body.mode3d #tip{font:var(--fs)/1.35 var(--px);color:#fff;background:rgba(16,4,18,.95);border:0;border-radius:0;max-width:calc(170*var(--k));padding:calc(4*var(--k)) calc(5*var(--k)) calc(3*var(--k));box-shadow:inset 0 0 0 var(--k) #2c0a5e,0 calc(-1*var(--k)) 0 rgba(16,4,18,.95),0 var(--k) 0 rgba(16,4,18,.95),calc(-1*var(--k)) 0 0 rgba(16,4,18,.95),var(--k) 0 0 rgba(16,4,18,.95)}body.mode3d #tip .t{position:static;color:#fff;font-weight:400;white-space:normal;line-height:1.35}body.mode3d #tip .d{font-size:inherit;color:#a8a8b4;margin:0}body.mode3d #tip .d span{display:block}#tip .y{color:#8fe08a}#tip .n{color:#ff8a7e}
-/* narrow screens: recipe book folds over the inventory */
-body.slim .iwrap.inv{flex-direction:column;align-items:center;max-height:98vh;overflow:auto}body.slim .iwrap.inv .main{order:-1}body.slim .btabs{position:static;flex-direction:row;padding:calc(3*var(--k)) calc(3*var(--k)) 0}body.slim .btab,body.slim .btab.on{margin:0;width:calc(24*var(--k));height:calc(22*var(--k));box-shadow:inset 0 0 0 var(--k) #565656}body.slim .btab.on{box-shadow:inset 0 0 0 var(--k) #fff}body.slim .book{height:calc(182*var(--k))!important}body.slim .bin2{inset:auto calc(7*var(--k)) calc(5*var(--k));height:calc(150*var(--k))}
-@media (max-height:420px){body.slim .iwrap.inv{flex-direction:row;overflow:visible}body.slim .iwrap.inv .book{display:none}}
+/* narrow screens: the open recipe book takes the place of the inventory */
+body.slim .iwrap.hasbook .main{display:none}
+body.slim .book{height:calc(192*var(--k))!important}body.slim .btabs{position:static;flex-direction:row;padding:calc(4*var(--k)) calc(4*var(--k)) 0}body.slim .btab,body.slim .btab.on{margin:0;width:calc(24*var(--k));height:calc(22*var(--k));box-shadow:inset 0 0 0 var(--k) #565656}body.slim .btab.on{box-shadow:inset 0 0 0 var(--k) #fff}
+body.slim .bin2{inset:auto calc(7*var(--k)) calc(6*var(--k));height:calc(154*var(--k))}
 
 /* ---------- goals ---------- */
 .gwin{width:min(96vw,calc(300*var(--k)));max-height:94vh;padding:calc(7*var(--k));display:flex;flex-direction:column;gap:calc(5*var(--k));animation:popIn .18s cubic-bezier(.2,1.2,.4,1) both}
@@ -132,7 +133,7 @@ body.slim .iwrap.inv{flex-direction:column;align-items:center;max-height:98vh;ov
 .gfree{display:none;color:#3f3f3f}.creative .gfree{display:block}.creative .gback,.creative .ginfo{display:none}
 body:has(#inv3.show) #pops{z-index:9}
 #pops{position:fixed;right:0;top:0;z-index:16;display:flex;flex-direction:column;pointer-events:none;align-items:flex-end}
-.pop{width:min(80vw,calc(164*var(--k)));min-height:calc(32*var(--k));display:flex;gap:calc(6*var(--k));align-items:center;padding:calc(5*var(--k)) calc(8*var(--k));background:#212126;box-shadow:inset 0 0 0 var(--k) #000,inset 0 0 0 calc(2*var(--k)) #55565c;animation:slideIn .45s cubic-bezier(.2,1,.3,1) both;line-height:1.35}.pop.out{animation:slideOut .45s ease-in forwards}@keyframes slideIn{from{transform:translateX(105%)}}@keyframes slideOut{to{transform:translateX(105%)}}
+.pop{width:min(80vw,calc(164*var(--k)));min-height:calc(32*var(--k));display:flex;gap:calc(6*var(--k));align-items:center;padding:calc(5*var(--k)) calc(8*var(--k));background:rgba(33,33,38,.97);box-shadow:inset 0 0 0 var(--k) rgba(0,0,0,.97),inset 0 0 0 calc(2*var(--k)) #55565c;animation:slideIn .45s cubic-bezier(.2,1,.3,1) both;line-height:1.35}.pop.out{animation:slideOut .45s ease-in forwards}@keyframes slideIn{from{transform:translateX(105%)}}@keyframes slideOut{to{transform:translateX(105%)}}
 .pop img{width:calc(16*var(--k));height:calc(16*var(--k));image-rendering:pixelated;flex:none}.pop b{display:block;font-weight:400;color:#ffef5a}.pop.extra b{color:#ff9cf0}.pop span{color:#fff}
 
 /* ---------- chat and subtitles ---------- */
@@ -146,7 +147,7 @@ body.mode3d.playing #chat{display:flex}
 #chatSug{position:absolute;left:0;bottom:100%;display:flex;flex-direction:column;background:rgba(0,0,0,.86);max-width:100%}#chatSug button{border:0;background:none;color:#a8a8a8;font:inherit;line-height:1.4;text-align:left;padding:0 calc(4*var(--k));cursor:pointer}#chatSug button:hover,#chatSug button:first-child{color:#ffff6e}
 #chat.open:has(#chatSug:not([hidden])) #chatLog{visibility:hidden}
 #subs{position:fixed;left:50%;bottom:calc(66*var(--k));transform:translateX(-50%);z-index:9;width:max-content;max-width:min(94vw,calc(290*var(--k)));background:rgba(0,0,0,.66);padding:calc(3*var(--k)) calc(6*var(--k));text-align:center;line-height:1.4;opacity:0;pointer-events:none;transition:opacity .2s}#subs.show{opacity:1}#subs b{font-weight:400;color:#7fe9ff;margin-right:calc(5*var(--k))}
-body:has(#inv3.show) #subs{bottom:auto;top:calc(6*var(--k))}
+body:has(#inv3.show) #subs{bottom:auto;top:calc(4*var(--k))!important;background:rgba(0,0,0,.9)}
 #tChat{right:calc(134px + env(safe-area-inset-right));bottom:120px;width:44px;height:44px;border-radius:14px}body:not(.mode3d) #tChat{display:none}
 body.touch #chat{bottom:auto;top:calc(60*var(--k))}body.touch #chat.open{top:calc(4*var(--k));bottom:auto}body.touch #chatSug{bottom:auto;top:100%}body.touch #subs{bottom:auto;top:calc(48*var(--k))}
 body.mode3d .tbtn{border-radius:0;border:0;background:rgba(40,42,48,.55);box-shadow:inset 0 0 0 2px rgba(0,0,0,.7),inset 4px 4px 0 rgba(255,255,255,.2)}
