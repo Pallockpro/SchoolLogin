@@ -4,6 +4,7 @@ Multiplayer server for Chase's Crafting.
 
     python server.py                 start it (Python 3.8 or newer)
     python server.py --port 25565    use another port on this computer
+    python server.py --yes           download Cloudflare's program without asking, if it is missing
     python server.py --local         only for this computer and your own Wi-Fi
     python server.py --address A:P   use your own tunnel instead (the server hands out the game itself)
     python server.py --forget NAME   let NAME choose a new password
@@ -578,13 +579,17 @@ def cloudflared(folder):
     url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-" + asset
     print("\n  Friends reach your server through Cloudflare's free program \"cloudflared\". It is not on this computer yet.")
     print("  Download it now? About 55 MB, from %s" % url)
-    print("  Type y and press Enter to download, or n to play on your own Wi-Fi only: ", end="", flush=True)
-    try:
-        if input().strip().lower() not in ("y", "yes"):
+    while not CONFIG.yes:
+        print("  Type y and press Enter to download, or n to play on your own Wi-Fi only: ", end="", flush=True)
+        try:
+            answer = input().strip().lower()
+        except EOFError:
+            print()
             return None
-    except EOFError:
-        print()
-        return None
+        if answer in ("y", "yes"):
+            break
+        if answer in ("n", "no"):
+            return None
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "chases-crafting-server"}), timeout=30) as r, open(mine + ".part", "wb") as f:
             size, got, shown = int(r.headers.get("Content-Length") or 0), 0, -1
@@ -703,6 +708,9 @@ async def main():
         s.close()
     except OSError:
         pass
+    if not exe and not CONFIG.local and not CONFIG.address:
+        log("FRIENDS CANNOT JOIN YET, and the GitHub page does not show Multiplayer: cloudflared is missing.")
+        log("Stop this with Ctrl+C and start it with:  python server.py --yes")
     if CONFIG.address:
         threading.Thread(target=check_tunnel, args=(CONFIG.address,), daemon=True).start()
     if exe:
@@ -720,6 +728,7 @@ if __name__ == "__main__":
     q.add_argument("--port", type=int, default=PORT, help="port on this computer (default %d)" % PORT)
     q.add_argument("--host", default="0.0.0.0", help="network address to listen on")
     q.add_argument("--address", default="", help="public address of your own tunnel, instead of Cloudflare")
+    q.add_argument("--yes", action="store_true", help="download cloudflared without asking, if it is missing")
     q.add_argument("--local", action="store_true", help="only this computer and your own Wi-Fi")
     q.add_argument("--no-publish", dest="publish", action="store_false", help="do not save the address on GitHub")
     q.add_argument("--name", default="Chase's Crafting", help="name shown in the game")
