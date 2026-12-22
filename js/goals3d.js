@@ -82,8 +82,12 @@ function draw() {
 function info(g) { shown = g; const d = done(g.id), p = Math.min(g.n, g.p()); $('goalT').textContent = g.t; $('goalD').textContent = g.h(); const s = $('goalS'); s.textContent = d ? '✓ Done' : g.n > 1 ? `${p} / ${g.n}` : 'Not done yet'; s.className = d ? 'ok' : ''; $('goalInfo').classList.toggle('done', d); }
 const api = {
   MAIN, EXTRA, CHAPTERS, on, tick, current, target, toastBox, done, get bump() { return bump; }, get open() { return $('goals3').classList.contains('show'); },
-  show() { if (!G || !G.is3D || STATE !== 'playing' && STATE !== 'paused') return; const from = STATE; if (from === 'playing') { closeInventory(true); STATE = 'paused'; GAME3D.unlock(); for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; } hideAll(); $('goals3').dataset.from = from; $('goals3').classList.toggle('creative', !!G.creative); $('goals3').classList.add('show'); if (!G.creative) draw(); sfx('click'); },
+  show() { if (!G || !G.is3D || STATE !== 'playing' && STATE !== 'paused') return; const from = STATE; if (from === 'playing') { closeInventory(true); STATE = 'paused'; GAME3D.unlock(); for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; } hideAll(); $('goals3').dataset.from = from; $('goals3').classList.toggle('creative', !!G.creative); $('goals3').classList.add('show'); if (!G.creative) draw(); $('goalsSkip').hidden = !api.tutorial; sfx('click'); },
   hide() { const e = $('goals3'); if (!e.classList.contains('show')) return; e.classList.remove('show'); if (e.dataset.from === 'playing') resumeGame(); else $('pause').classList.add('show'); sfx('click'); },
+  // the tutorial is the first two chapters: how to get tools, food and light. After that the quest itself goes on.
+  skipWanted: () => !!(GAME3D && GAME3D.OPT.tut === 0),
+  skip(quiet) { if (!on3()) return; const s = st(); for (const g of MAIN) if (g.ch < 2) s.done[g.id] = s.done[g.id] || G.dayCount; for (const k of ['wood', 'planks', 'table', 'pick', 'stone', 'tablePlaced']) if (G.tut) G.tut[k] = 1; if (!quiet) toastBox(I.SHARD, 'Tutorial skipped', 'Now find the Star Shards'); saveNow(); },
+  get tutorial() { const c = current(); return !!c && c.ch < 2; },
   // a world from before goals existed: quietly tick off what you must have done already
   adopt() { const s = st(), t = G.tut || {}, far = G.shards > 0 || has(I.IPICK, I.DPICK, I.SHARD); for (const g of MAIN) if (far ? g.ch < 2 : g.p() >= g.n || (t.wood && g.id === 'wood') || (t.tablePlaced && ['wood', 'planks', 'table'].includes(g.id)) || (t.stone && g.ch === 0)) s.done[g.id] = 1; if (G.shards >= 3) for (const g of MAIN) s.done[g.id] = 1; },
   // the beacon is lit: let it shine for a moment, then the thank-you card

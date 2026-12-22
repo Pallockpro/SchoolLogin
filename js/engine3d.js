@@ -314,7 +314,7 @@ function lightChunk(c) {
 let mineNow = false;   // true while this player's own hands are at work
 function setB(x, y, z, id) {
   if (y < 0 || y >= H) return; const c = chunkAt(x, z); if (!c) return; const i = y * 256 + (z & 15) * 16 + (x & 15), old = c.b[i]; if (old === id) return;
-  if (mineNow && PLAYERS3.on) PLAYERS3.tell({ t: 'set', x, y, z, id }); c.b[i] = id; const k = ck(c.cx, c.cz); let e = W.edits.get(k); if (!e) W.edits.set(k, e = new Map()); e.set(i, id);
+  if (SHARE.role) SHARE.block(x, y, z, old, id, mineNow); c.b[i] = id; const k = ck(c.cx, c.cz); let e = W.edits.get(k); if (!e) W.edits.set(k, e = new Map()); e.set(i, id);
   markD(c, x, z);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const n = chunkAt(x + a, z + b); if (n) n.urgent = true; }
   if (O3[old] !== O3[id] || attOf(old) !== attOf(id)) lightCell(x, y, z, 1);
@@ -429,7 +429,8 @@ function stream(budget) {
   const t1 = performance.now();
   for (const [a, b, d] of RING) { if (d > 2) break; const c = W.chunks.get(ck(cx + a, cz + b)); if (c && c.dirty && c.urgent && ready(c)) meshChunk(c); }
   for (const [a, b, d] of RING) { if (d > RD + .5) break; const c = W.chunks.get(ck(cx + a, cz + b)); if (c && c.dirty && ready(c)) { meshChunk(c); if (performance.now() - t1 > budget) break; } }
-  if (W.chunks.size > (RD * 2 + 8) ** 2) for (const [k, c] of W.chunks) if (Math.hypot(c.cx - cx, c.cz - cz) > RD + 4) { freeChunk(c); W.chunks.delete(k); lcx = 1e9; }
+  const away = SHARE.role === 'host' ? [...PLAYERS3.list].filter(o => o.seen).map(o => [F(o.x) >> 4, F(o.z) >> 4]) : []; if (away.length) { const t2 = performance.now(); for (const [ax, az] of away) for (const [a, b, d] of RING) { if (d > 4.5 || performance.now() - t2 > 3) break; ensure(ax + a, az + b); } }
+  if (W.chunks.size > (RD * 2 + 8) ** 2 + away.length * 90) for (const [k, c] of W.chunks) if (Math.hypot(c.cx - cx, c.cz - cz) > RD + 4 && !away.some(q => Math.hypot(c.cx - q[0], c.cz - q[1]) < 7)) { freeChunk(c); W.chunks.delete(k); lcx = 1e9; }
 }
 const ready = c => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!W.chunks.has(ck(c.cx + a, c.cz + b))) return false; return true; };
 let lastMesh = 0;
@@ -493,16 +494,21 @@ const M3 = {
 };
 function mob(type, x, y, z, hp) { const d = M3[type]; return { type, d, x, y, z, r: d.r, h: d.h, vx: 0, vy: 0, vz: 0, yaw: Math.random() * TAU, hp: hp || d.hp, ai: Math.random() * 3, walk: false, cd: 0, hurtT: 0, flee: 0, fuse: 0, shoot: 2, anim: 0, gait: 0, dying: 0, onGround: false, burn: 0, step: 0 }; }
 const turn = (a, b, k) => a + (((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI) * k;
-function hurtMob(m, dmg, dx, dz, kb = 7) {
-  if (m.dead || m.dying || m.hurtT > .12) return; m.hp -= dmg; m.hurtT = .35; const l = Math.hypot(dx, dz) || 1; m.vx = dx / l * kb; m.vz = dz / l * kb; m.vy = 5.5; m.flee = m.d.hostile ? 0 : 5; m.fuse = Math.max(0, m.fuse - .4);
-  puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); sfx(m.d.hostile ? 'hit' : 'hitSoft');
-  if (m.hp <= 0) { m.dying = .001; G.stats.kills++; if (m.d.hostile) GOALS3.on('kill', m.type); for (const [id, a, b] of m.d.drops) { const n = a + (Math.random() * (b - a + 1) | 0); if (n > 0) drop(m.x, m.y + .5, m.z, newSlot(id, n)); } sfx(m.d.hostile ? 'mobDie' : 'hitSoft'); }
+// everybody in this world who can be seen, followed or hurt
+const crew = () => { const a = [G.player]; for (const o of PLAYERS3.list) if (o.seen) a.push(o); return a; };
+function nearest(x, y, z) { let best = G.player, bd = best.alive ? Math.hypot(best.x - x, best.y - y, best.z - z) : 1e8; if (SHARE.role) for (const o of PLAYERS3.list) { if (!o.seen || !o.alive) continue; const d = Math.hypot(o.x - x, o.y - y, o.z - z); if (d < bd) { bd = d; best = o; } } return best; }
+const hurtAny = (p, dmg, cause, dx, dz) => p === G.player ? hurt3(dmg, cause, dx, dz) : SHARE.hurt(p, dmg, cause, dx, dz);
+function hurtMob(m, dmg, dx, dz, kb = 7, by = 0) {
+  if (m.dead || m.dying || m.hurtT > .12) return; if (SHARE.role === 'guest') { SHARE.tell({ t: 'atk', n: m.nid, dmg, dx, dz, kb }); m.hurtT = .35; puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); sfx(m.d.hostile ? 'hit' : 'hitSoft'); return; }
+  const loud = nearMe(m.x, m.y, m.z); m.hp -= dmg; m.hurtT = .35; const l = Math.hypot(dx, dz) || 1; m.vx = dx / l * kb; m.vz = dz / l * kb; m.vy = 5.5; m.flee = m.d.hostile ? 0 : 5; m.fuse = Math.max(0, m.fuse - .4);
+  puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); sfxAt(loud, m.d.hostile ? 'hit' : 'hitSoft');
+  if (m.hp <= 0) { m.dying = .001; if (by) SHARE.to(by, { t: 'kill', k: m.type }); else { G.stats.kills++; if (m.d.hostile) GOALS3.on('kill', m.type); } for (const [id, a, b] of m.d.drops) { const n = a + (Math.random() * (b - a + 1) | 0); if (n > 0) drop(m.x, m.y + .5, m.z, newSlot(id, n)); } sfxAt(loud, m.d.hostile ? 'mobDie' : 'hitSoft'); }
 }
 // can this creature really see you? checks eye to head and to chest, so a wall means no
 function sees(m, p) { const y = m.y + m.h * .8; for (const ty of [eye(p) - .1, p.y + .7]) { const dx = p.x - m.x, dy = ty - y, dz = p.z - m.z, l = Math.hypot(dx, dy, dz) || 1, a = dx / l || 1e-6, b = dy / l || 1e-6, c = dz / l || 1e-6; if (!ray(m.x, y, m.z, a, b, c, l, true)) return true; } return false; }
 function updateMob(m, dt) {
   if (m.dying) { m.dying += dt; m.hurtT = .2; m.vy = Math.max(-40, m.vy - 27 * dt); m.vx *= Math.pow(.02, dt); m.vz *= Math.pow(.02, dt); move3(m, dt); if (m.dying > .85) { m.dead = true; puff(m.x, m.y + .35, m.z, 16, ['#ffffff', '#dfe6f2', '#c1cadb'], 2.4, -1.5); sfx('pop'); } return; }
-  const p = G.player, d = m.d; m.cd -= dt; m.hurtT -= dt; m.flee -= dt; m.ai -= dt;
+  const p = nearest(m.x, m.y, m.z), d = m.d; m.cd -= dt; m.hurtT -= dt; m.flee -= dt; m.ai -= dt;
   const dx = p.x - m.x, dy = p.y - m.y, dz = p.z - m.z, dist = Math.hypot(dx, dz), D = Math.hypot(dist, dy);
   if (D > 90 && !d.home || m.y < -10 || (d.hostile && D > 60)) { m.dead = true; return; } if (D > 70 && d.home) return;
   if (!chunkAt(F(m.x), F(m.z))) return;
@@ -512,14 +518,14 @@ function updateMob(m, dt) {
     face = Math.atan2(-dx, -dz); go = 1;
     if (m.type === 'thornback') {
       go = dist < 6 ? -1 : dist > 11 ? 1 : 0; m.shoot -= dt;
-      if (m.shoot <= 0 && D < 18) { const ey = m.y + .9, ty = p.y + 1.2, vx = dx, vy = ty - ey + dist * .09, vz = dz, l = Math.hypot(vx, vy, vz), hit = ray(m.x, ey, m.z, dx / D, (ty - ey) / D, dz / D, D - .5, true); if (!hit) { m.shoot = 1.8 + Math.random(); G.proj.push({ x: m.x + vx / l * .6, y: ey, z: m.z + vz / l * .6, vx: vx / l * 17, vy: vy / l * 17, vz: vz / l * 17, dmg: 3, mob: true, t: 0 }); sfx('bow'); } else { go = 1; m.shoot = .4; } }
+      if (m.shoot <= 0 && D < 18) { const ey = m.y + .9, ty = p.y + 1.2, vx = dx, vy = ty - ey + dist * .09, vz = dz, l = Math.hypot(vx, vy, vz), hit = ray(m.x, ey, m.z, dx / D, (ty - ey) / D, dz / D, D - .5, true); if (!hit) { m.shoot = 1.8 + Math.random(); arrow({ x: m.x + vx / l * .6, y: ey, z: m.z + vz / l * .6, vx: vx / l * 17, vy: vy / l * 17, vz: vz / l * 17, dmg: 3, mob: true, t: 0 }); sfxAt(nearMe(m.x, m.y, m.z), 'bow'); } else { go = 1; m.shoot = .4; } }
     } else if (m.type === 'boomcap') {
-      if (D < 2.8 && m.seen) { if (!m.fuse) sfx('fuse'); m.fuse += dt; go = 0; } else m.fuse = Math.max(0, m.fuse - dt * 1.4);
+      if (D < 2.8 && m.seen) { if (!m.fuse) sfxAt(D, 'fuse'); m.fuse += dt; go = 0; } else m.fuse = Math.max(0, m.fuse - dt * 1.4);
       if (m.fuse > 1.5) { m.dead = true; explode3(m.x, m.y + .6, m.z, 3, 'a Boomcap'); return; }
     } else {
       if (dist < .6) go = 0;
       if (m.type === 'skitter' && dist < 4 && m.onGround && Math.random() < dt * 1.3) { m.vy = 6.5; m.vx = dx / dist * 7; m.vz = dz / dist * 7; m.hurtT = Math.max(m.hurtT, .12); }
-      if (m.cd <= 0 && m.seen && dist < m.r + p.r + .45 && Math.abs(dy) < 1.7) { m.cd = 1; hurt3(d.dmg, d.name, dx, dz); }
+      if (m.cd <= 0 && m.seen && dist < m.r + p.r + .45 && Math.abs(dy) < 1.7) { m.cd = 1; hurtAny(p, d.dmg, d.name, dx, dz); }
     }
   } else if (m.flee > 0) { face = Math.atan2(dx, dz); go = 1; sp *= 2.2; }
   else { if (m.ai <= 0) { m.ai = 2 + Math.random() * 5; m.walk = Math.random() < (d.home ? .4 : .55); m.goal = d.home && m.hx !== undefined && Math.hypot(m.x - m.hx, m.z - m.hz) > 9 ? Math.atan2(m.x - m.hx, m.z - m.hz) + (Math.random() - .5) * .6 : Math.random() * TAU; } if (d.home && D < 3.2 && m.flee <= 0) { m.walk = false; face = Math.atan2(-dx, -dz); } if (m.walk) { go = 1; face = m.goal; sp *= .6; } }
@@ -536,11 +542,11 @@ function updateMob(m, dt) {
   if (d.hostile && G.daylight > .75 && getL(F(m.x), F(m.y + 1), F(m.z), 1) >= 14) { m.burn += dt; if (Math.random() < dt * 14) part3(m.x + (Math.random() - .5) * .6, m.y + Math.random() * m.h, m.z + (Math.random() - .5) * .6, 0, 1.6, 0, .6, .1, Math.random() < .5 ? '#cbd5ff' : '#8c9bd6', -3); if (m.burn > 3) { m.dead = true; puff(m.x, m.y + m.h / 2, m.z, 14, ['#cbd5ff', '#8c9bd6'], 2, -2); } }
 }
 // villagers and animals that belong to a village move in once the ground there exists
-function moveIn() { for (let i = W.guests.length - 1; i >= 0; i--) { const [t, x, z] = W.guests[i], c = chunkAt(F(x), F(z)); if (!c || !c.meshed) continue; W.guests.splice(i, 1); let y = H - 2; while (y > 1 && !S3[get(F(x), y, F(z))]) y--; const m = mob(t, x, y + 1.01, z); m.hx = x; m.hz = z; G.mobs.push(m); } }
+function moveIn() { for (let i = W.guests.length - 1; i >= 0; i--) { const [t, x, z] = W.guests[i], c = chunkAt(F(x), F(z)); if (!c || !(c.meshed || (SHARE.role && c.lit))) continue; W.guests.splice(i, 1); let y = H - 2; while (y > 1 && !S3[get(F(x), y, F(z))]) y--; const m = mob(t, x, y + 1.01, z); m.hx = x; m.hz = z; G.mobs.push(m); } }
 function spawn3(dt) {
-  G.spawnT -= dt; if (G.spawnT > 0) return; G.spawnT = .8; const p = G.player; let ho = 0, an = 0; for (const m of G.mobs) if (!m.d.home) m.d.hostile ? ho++ : an++;
+  G.spawnT -= dt; if (G.spawnT > 0) return; G.spawnT = .8; const all = crew().filter(q => q.alive), p = all[Math.random() * all.length | 0]; if (!p) return; if (all.length > 1) G.spawnT = .8 / Math.min(4, all.length); let ho = 0, an = 0; for (const m of G.mobs) if (!m.d.home && Math.hypot(m.x - p.x, m.z - p.z) < 70) m.d.hostile ? ho++ : an++; if (G.mobs.length > 90) return;
   const night = G.daylight < .45, a = Math.random() * TAU, r = 26 + Math.random() * 22, x = F(p.x + Math.cos(a) * r), z = F(p.z + Math.sin(a) * r), c = chunkAt(x, z); if (!c || !c.lit) return;
-  const look = dirOf(p.yaw, p.pitch), seenAt = y => { const dx = x + .5 - p.x, dy = y + 1 - eye(p), dz = z + .5 - p.z, l = Math.hypot(dx, dy, dz); return l < 24 || ((dx * look[0] + dy * look[1] + dz * look[2]) / l > .25 && !ray(p.x, eye(p), p.z, dx / l || 1e-6, dy / l || 1e-6, dz / l || 1e-6, l - 1, true)); };
+  const seenAt = y => all.some(p => { const look = dirOf(p.yaw, p.pitch), dx = x + .5 - p.x, dy = y + 1 - eye(p), dz = z + .5 - p.z, l = Math.hypot(dx, dy, dz); return l < 24 || ((dx * look[0] + dy * look[1] + dz * look[2]) / l > .25 && !ray(p.x, eye(p), p.z, dx / l || 1e-6, dy / l || 1e-6, dz / l || 1e-6, l - 1, true)); });
   const free = y => !S3[get(x, y, z)] && get(x, y, z) !== T.WATER && !S3[get(x, y + 1, z)] && S3[get(x, y - 1, z)];
   if (an < 9 && Math.random() < .5) { let y = H - 2; while (y > 1 && !get(x, y, z)) y--; while (y > 1 && BLOCK[get(x, y, z)].rep && get(x, y, z) !== T.WATER) y--; const g = get(x, y, z); if ((g === T.GRASS || g === T.SNOWGRASS) && !seenAt(y + 1)) { const t = g === T.SNOWGRASS ? 'sheep' : ['pig', 'cow', 'sheep', 'chicken'][Math.random() * 4 | 0], n = 1 + Math.random() * 3 | 0; for (let i = 0; i < n; i++) if (free(y + 1)) G.mobs.push(mob(t, x + .5 + Math.random() * .2, y + 1.01, z + .5 + Math.random() * .2)); } }
   if (G.creative || ho >= (night ? 9 : 5)) return;
@@ -554,13 +560,14 @@ function spawn3(dt) {
 
 // ---------- drops, projectiles, particles, explosions ----------
 function drop(x, y, z, slot, vx = (Math.random() - .5) * 2.5, vy = 3 + Math.random() * 1.5, vz = (Math.random() - .5) * 2.5, delay = .4) {
+  if (SHARE.role === 'guest') { SHARE.tell({ t: 'drop', s: slot, p: [x, y, z, vx, vy, vz], w: delay }); return; }
   for (const d of G.drops) if (!d.dead && d.slot.id === slot.id && !ITEM[slot.id].dur && Math.hypot(d.x - x, d.y - y, d.z - z) < 1 && d.slot.n + slot.n <= maxStack(slot.id)) { d.slot.n += slot.n; return; }
   G.drops.push({ x, y, z, r: .12, h: .25, vx, vy, vz, slot, age: 0, delay, onGround: false, a: Math.random() * TAU });
 }
 function throwItem(slot) { const p = G.player, d = dirOf(p.yaw, p.pitch); drop(p.x + d[0] * .4, eye(p) - .25, p.z + d[2] * .4, slot, d[0] * 6, d[1] * 6 + 1.5, d[2] * 6, 1.4); }
 function updateDrop(d, dt) {
-  d.age += dt; d.delay -= dt; d.a += dt * 1.8; const p = G.player, dx = p.x - d.x, dy = p.y + .8 - d.y, dz = p.z - d.z, l = Math.hypot(dx, dy, dz);
-  if (d.delay <= 0 && p.alive && l < 2.2 && canFit(p, d.slot.id)) { if (l < .9) { if (pickupDrop(d)) return; } else { d.vx += dx / l * 45 * dt; d.vy += dy / l * 45 * dt; d.vz += dz / l * 45 * dt; } }
+  d.age += dt; d.delay -= dt; d.a += dt * 1.8; const p = nearest(d.x, d.y, d.z), own = p === G.player, dx = p.x - d.x, dy = p.y + .8 - d.y, dz = p.z - d.z, l = Math.hypot(dx, dy, dz);
+  if (d.delay <= 0 && p.alive && l < 2.2 && (own ? canFit(p, d.slot.id) : SHARE.fits(p, d.slot.id))) { if (l < .9) { if (own) { if (pickupDrop(d)) return; } else { SHARE.to(p.id, { t: 'give', s: d.slot }); d.dead = true; return; } } else { d.vx += dx / l * 45 * dt; d.vy += dy / l * 45 * dt; d.vz += dz / l * 45 * dt; } }
   if (inBlock(d, i => i === T.WATER)) d.vy += (1.2 - d.vy) * dt * 6; else d.vy -= 22 * dt;
   move3(d, dt); const k = Math.pow(d.onGround ? .002 : .5, dt); d.vx *= k; d.vz *= k; if (d.age > 300 || d.y < -20) d.dead = true;
 }
@@ -574,24 +581,28 @@ function chips(h, n) { const { x, y, z, n: q, id } = h; for (let i = 0; i < n; i
 // soft dust ring where a block lands
 function dust(x, y, z, id) { for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + Math.random() * .5; part3(x + .5 + Math.cos(a) * .52, y + .05 + Math.random() * .1, z + .5 + Math.sin(a) * .52, Math.cos(a) * 1.1, .5 + Math.random() * .5, Math.sin(a) * 1.1, .3 + Math.random() * .2, .06, '#ffffff', 5, bitOf(id)); } }
 function updateParts(dt) { const a = G.parts; for (let i = a.length - 1; i >= 0; i--) { const p = a[i]; p.ox = p.x; p.oy = p.y; p.oz = p.z; p.life -= dt; if (p.life <= 0) { a[i] = a[a.length - 1]; a.pop(); continue; } if (p.sway) { p.vx += Math.sin(p.life * 3 + p.max * 40) * dt * 1.2; p.vz += Math.cos(p.life * 2.3 + p.max * 40) * dt; } p.vy -= p.grav * dt; p.x += p.vx * dt; p.z += p.vz * dt; const ny = p.y + p.vy * dt; if (p.grav > 0 && solid(F(p.x), F(ny), F(p.z))) { p.vy *= -.25; p.vx *= .7; p.vz *= .7; } else p.y = ny; } }
+// an arrow flies: everyone sees it, the host decides what it hits
+function arrow(a) { G.proj.push(a); SHARE.arrow(a); }
 function updateProj(dt) {
   for (const a of G.proj) {
-    a.t += dt; if (a.t > 12) a.dead = true; if (a.stuck) { if (!a.mob && a.t > .5) { const p = G.player; if (Math.hypot(p.x - a.x, p.y + .9 - a.y, p.z - a.z) < 1.4 && addToSlots(p.inv, I.ARROW, 1, INV_ORDER) === 0) { a.dead = true; sfx('pickup'); } } continue; }
+    a.t += dt; if (a.t > 12) a.dead = true; if (a.stuck) { if (!a.mob && a.t > .5 && !a.ghost) { const p = nearest(a.x, a.y, a.z); if (p.alive && Math.hypot(p.x - a.x, p.y + .9 - a.y, p.z - a.z) < 1.4) { if (p !== G.player) { if (SHARE.fits(p, I.ARROW)) { SHARE.to(p.id, { t: 'give', s: newSlot(I.ARROW, 1) }); a.dead = true; } } else if (addToSlots(p.inv, I.ARROW, 1, INV_ORDER) === 0) { a.dead = true; sfx('pickup'); } } } continue; }
     const n = 4; a.vy -= 11 * dt;
     for (let s = 0; s < n && !a.dead && !a.stuck; s++) {
       a.x += a.vx * dt / n; a.y += a.vy * dt / n; a.z += a.vz * dt / n;
-      if (solid(F(a.x), F(a.y), F(a.z))) { a.stuck = true; sfx('thunk'); if (a.mob) a.t = 9; break; }
+      if (solid(F(a.x), F(a.y), F(a.z))) { a.stuck = true; sfxAt(nearMe(a.x, a.y, a.z), 'thunk'); if (a.mob) a.t = 9; break; }
       const inB = e => Math.abs(a.x - e.x) < e.r + .12 && Math.abs(a.z - e.z) < e.r + .12 && a.y > e.y - .05 && a.y < e.y + e.h + .1;
-      if (a.mob) { if (G.player.alive && inB(G.player)) { hurt3(a.dmg, 'a Thornback', a.vx, a.vz); a.dead = true; } }
-      else for (const m of G.mobs) if (!m.dead && inB(m)) { m.hurtT = 0; hurtMob(m, a.dmg, a.vx, a.vz, 6); a.dead = true; break; }
+      if (a.ghost) continue;
+      for (const p of crew()) if (!a.dead && p.alive && (a.mob || (SHARE.role && (p.id || 0) !== a.by)) && inB(p)) { hurtAny(p, a.dmg, a.mob ? 'a Thornback' : 'an arrow from ' + SHARE.nameOf(a.by), a.vx, a.vz); a.dead = true; }
+      if (!a.mob && !a.dead) for (const m of G.mobs) if (!m.dead && inB(m)) { m.hurtT = 0; hurtMob(m, a.dmg, a.vx, a.vz, 6, a.by); a.dead = true; break; }
     }
   }
-  G.proj = G.proj.filter(a => !a.dead);
+  for (const a of G.proj) if (a.dead) SHARE.landed(a); G.proj = G.proj.filter(a => !a.dead);
 }
+function boomFx(x, y, z) { const d = nearMe(x, y, z); sfxAt(d * .6, 'explode'); if (d < 24) G.shake = Math.max(G.shake, .5 * (1 - d / 24)); puff(x, y, z, 50, ['#fff1a8', '#ffb347', '#8d8d96', '#5b5b66'], 9, 2); }
 function explode3(x, y, z, r, cause) {
-  const p = G.player, pd = Math.hypot(p.x - x, p.y + .9 - y, p.z - z); let open = 0; for (const ty of [.2, .9, 1.6]) { const dx = p.x - x, dy = p.y + ty - y, dz = p.z - z, l = Math.hypot(dx, dy, dz) || 1; if (!ray(x, y, z, dx / l || 1e-6, dy / l || 1e-6, dz / l || 1e-6, l, true)) open++; }   // walls shield you from the blast
-  if (pd < r + 2.5 && open) hurt3(Math.round(15 * (1 - pd / (r + 2.5)) * open / 3) + 1, cause, p.x - x, p.z - z);
-  sfx('explode'); G.shake = .5; puff(x, y, z, 50, ['#fff1a8', '#ffb347', '#8d8d96', '#5b5b66'], 9, 2);
+  SHARE.boom(x, y, z); for (const p of crew()) { if (!p.alive) continue; const pd = Math.hypot(p.x - x, p.y + .9 - y, p.z - z); let open = 0; for (const ty of [.2, .9, 1.6]) { const dx = p.x - x, dy = p.y + ty - y, dz = p.z - z, l = Math.hypot(dx, dy, dz) || 1; if (!ray(x, y, z, dx / l || 1e-6, dy / l || 1e-6, dz / l || 1e-6, l, true)) open++; }   // walls shield you from the blast
+  if (pd < r + 2.5 && open) hurtAny(p, Math.round(15 * (1 - pd / (r + 2.5)) * open / 3) + 1, cause, p.x - x, p.z - z); }
+  boomFx(x, y, z);
   for (let a = F(x - r); a <= x + r; a++) for (let b = F(y - r); b <= y + r; b++) for (let c = F(z - r); c <= z + r; c++) { const id = get(a, b, c), d = Math.hypot(a + .5 - x, b + .5 - y, c + .5 - z); if (!id || BLOCK[id].unb || id === T.OBSIDIAN || isChest(id) || isFurn(id) || d > r * (.75 + Math.random() * .3)) continue; setB(a, b, c, 0); if (Math.random() < .25) for (const dr of BLOCKS3.drops(id)) drop(a + .5, b + .5, c + .5, newSlot(dr[0], dr[1])); }
 
   for (const m of G.mobs) { const d = Math.hypot(m.x - x, m.y - y, m.z - z); if (d < r + 1.5) { m.hurtT = 0; hurtMob(m, 14 * (1 - d / (r + 2)), m.x - x, m.z - z, 9); } }
@@ -607,12 +618,12 @@ class P3 {
   get guard() { let d = 0; for (const a of this.arm) if (a) d += ITEM[a.id].def; return Math.min(.8, d); }   // share of damage your armour takes
 }
 function hurt3(amount, cause, dx = 0, dz = 0) {
-  const p = G.player; if (!p.alive || p.invul > 0 || amount <= 0 || STATE !== 'playing' || G.creative) return;
+  const p = G.player; if (!p.alive || p.invul > 0 || amount <= 0 || (STATE !== 'playing' && !(SHARE.role && STATE === 'paused')) || G.creative) return;
   const dmg = Math.max(1, Math.round(amount * (1 - p.guard))); p.hp -= dmg; p.invul = .55; p.hurtT = .3; G.hurtFlash = .5; G.shake = Math.max(G.shake, .2);
   const l = Math.hypot(dx, dz); if (l) { p.vx += dx / l * 7; p.vz += dz / l * 7; p.vy = Math.max(p.vy, 4.5); } sfx('hurt'); if (p.hp <= 0) die3(cause);
 }
 function die3(cause) {
-  const p = G.player; closeInventory(true); p.hp = 0; p.alive = false; p.deathT = 0; G.deathCause = cause; VOICE3.say('death');
+  const p = G.player; closeInventory(true); p.hp = 0; p.alive = false; p.deathT = 0; G.deathCause = cause; SHARE.died(cause); VOICE3.say('death');
   p.boat = null; for (let i = 0; i < 4; i++) if (p.arm[i]) { drop(p.x, p.y + .8, p.z, p.arm[i], (Math.random() - .5) * 6, 4, (Math.random() - .5) * 6, 1.5); p.arm[i] = null; }
   for (let i = 0; i < 36; i++) if (p.inv[i]) { drop(p.x, p.y + .8, p.z, p.inv[i], (Math.random() - .5) * 6, 4, (Math.random() - .5) * 6, 1.5); p.inv[i] = null; }
   puff(p.x, p.y + 1, p.z, 24, ['#ffffff', '#ff8a8a'], 4, -1); sfx('death'); STATE = 'dead'; unlock(); setTimeout(showGameOver, 1300);
@@ -636,7 +647,7 @@ function updateP(dt) {
   else if (lad) { p.vy = jump || (p.wall && mz > 0) || (mz > 0 && p.pitch > .5) ? 3.2 : p.sneak ? 0 : -2.4; }
   else if (wet) { p.vy -= 9 * dt; if (jump) p.vy += 24 * dt; p.vy = clamp(p.vy, -4, 3.4); if (jump && p.wall) p.vy = 6; }
   else { if ((jump || (TOUCH && p.wall && l > .4)) && p.onGround) { p.vy = 8.5; } p.vy = Math.max(-50, p.vy - 27 * dt); }
-  if (p.boat) { row(p, p.boat, dt, mx, mz, K); target(); if (ctl) { mineNow = true; act(dt); mineNow = false; } return; }
+  if (p.boat && p.boat.dead) p.boat = null; if (p.boat) { row(p, p.boat, dt, mx, mz, K); target(); if (ctl) { mineNow = true; act(dt); mineNow = false; } return; }
   const was = p.onGround; move3(p, dt); if (p.fly && p.onGround) p.fly = false;
   p.anim += Math.hypot(p.vx, p.vz) * dt * 2.7;
   if (p.onGround && l > .1) { p.bob += Math.hypot(p.vx, p.vz) * dt; p.step += Math.hypot(p.vx, p.vz) * dt; if (p.step > (p.sneak ? 9 : 1.75)) { p.step = 0; const g = get(F(p.x), F(p.y - .2), F(p.z)) || T.DIRT; sfx('step', matOf(g)); if (p.run) for (let i = 0; i < 2; i++) part3(p.x + (Math.random() - .5) * .4, p.y + .05, p.z + (Math.random() - .5) * .4, -p.vx * .12, 1 + Math.random(), -p.vz * .12, .35, .07, '#ffffff', 12, bitOf(g, 0)); } }
@@ -653,13 +664,13 @@ function updateP(dt) {
   target(); if (ctl) { mineNow = true; act(dt); mineNow = false; } else { p.mine.p = 0; p.bow = 0; p.eat = 0; }
 }
 // On touch screens you act where your finger is, not in the middle of the screen (the bow still uses the crosshair).
-let spot = null, aimD = [0, 0, -1];
+let spot = null, aimD = [0, 0, -1], aimY = 0;
 const tapping = () => TOUCH && OPT.tap !== 0 && !(G.player.held && ITEM[G.player.held.id].kind === 'bow');
 const aimAt = (x, y) => { spot = x === null ? null : [x / innerWidth, y / innerHeight]; };
 function target() {
   const p = G.player, reach = G.creative ? 6.5 : 5, tap = tapping(); let d = dirOf(p.yaw, p.pitch), ox = p.x, oy = eye(p), oz = p.z, extra = 0; aim = aimM = aimB = null; aimD = d; if (tap && !spot) return;
   if (tap && viewNow) { const v = viewNow, a = (spot[0] * 2 - 1) * v.t * v.a, b = (1 - spot[1] * 2) * v.t; d = aimD = norm3([0, 1, 2].map(i => v.d[i] + v.R[i] * a + v.U[i] * b)); if (third) { extra = Math.hypot(v.x - ox, v.y - oy, v.z - oz); ox = v.x; oy = v.y; oz = v.z; } }
-  const o = [ox, oy, oz], far = t => Math.hypot(ox + d[0] * t - p.x, oy + d[1] * t - eye(p), oz + d[2] * t - p.z); aim = ray(ox, oy, oz, d[0], d[1], d[2], reach + extra);
+  aimY = oy; const o = [ox, oy, oz], far = t => Math.hypot(ox + d[0] * t - p.x, oy + d[1] * t - eye(p), oz + d[2] * t - p.z); aim = ray(ox, oy, oz, d[0], d[1], d[2], reach + extra);
   let best = aim ? Math.min(aim.t, 3.8 + extra) : 3.8 + extra; const g = tap ? .24 : .1;   // fingers are less exact than a mouse
   const body = m => { const b = [m.x - m.r - g, m.y - (tap ? .1 : 0), m.z - m.r - g, m.x + m.r + g, m.y + m.h + g, m.z + m.r + g]; let t0 = 0, t1 = best; for (let i = 0; i < 3; i++) { let a = (b[i] - o[i]) / d[i], c = (b[i + 3] - o[i]) / d[i]; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); } if (t0 <= t1 && (!extra || far(t0) <= 3.8)) { best = t0; aimM = m; } };
   for (const m of G.mobs) if (!m.dead && !m.dying) body(m); for (const q of PLAYERS3.list) if (q.seen && q.alive) body(q);
@@ -669,12 +680,12 @@ const pick = (x, y) => { aimAt(x, y); target(); };   // look at once what is und
 // start a hand movement: mine, hit, place or use
 const hand3 = k => { const p = G.player; p.actK = k; p.actN++; if (k !== 'mine' || p.swing < .15) p.swing = 1; };
 const matOf = id => { const b = BLOCK[id]; return id === T.GRAVEL ? 'gravel' : id === T.SAND ? 'sand' : [T.SNOW, T.SNOWGRASS].includes(id) ? 'snow' : [T.GLASS, T.PANE, T.ICE, T.LAMP].includes(id) ? 'glass' : [T.IRONB, T.GOLDB, T.DIAB, T.LANTERN].includes(id) ? 'metal' : b.tool === 'pick' || id === T.BEDROCK || id === T.BEACON ? 'stone' : b.tool === 'axe' ? 'wood' : BLOCKS3.WOOLS.includes(id) || id === T.BEDROLL ? 'cloth' : b.shape === 'leaf' ? 'leaf' : CROSS.has(id) || id === T.GRASS || id === T.HAY ? 'grass' : id === T.WATER ? 'water' : 'dirt'; };
-const useOne = p => { if (G.creative) return; const s = p.held; s.n--; if (s.n <= 0) p.inv[p.sel] = null; };
+const useOne = p => { if (G.creative) return; const s = p.held; SHARE.used(s.id); s.n--; if (s.n <= 0) p.inv[p.sel] = null; };
 function act(dt) {
   const p = G.player, held = p.held, it = held ? ITEM[held.id] : null, tool = it && it.kind === 'tool';
   if (mouse.l) {
-    if (aimB) { p.mine.p = 0; if (mouse.lP && p.atkCD <= 0) { p.atkCD = .3; hand3('hit'); aimB.hp -= G.creative ? 9 : 1; aimB.rock = .5; sfx('dig', 'wood'); if (aimB.hp <= 0) { aimB.dead = true; if (!G.creative) drop(aimB.x, aimB.y + .3, aimB.z, newSlot(I.BOAT, 1)); sfx('break', 'wood'); } } }
-    else if (aimM && !aimM.d.home) { p.mine.p = 0; if (p.atkCD <= 0 && (mouse.lP || TOUCH)) { let dmg = weaponDamage(held); if (!p.onGround && p.vy < 0 && !p.fly) { dmg = Math.round(dmg * 1.5); puff(aimM.x, aimM.y + aimM.h * .8, aimM.z, 7, ['#fff6a8', '#ffd24a'], 4); } if (aimM.d.player) PLAYERS3.hit(aimM, dmg, aimM.x - p.x, aimM.z - p.z); else hurtMob(aimM, dmg, aimM.x - p.x, aimM.z - p.z, p.run ? 10 : 7); p.atkCD = .3; hand3('hit'); if (tool && !G.creative) useDurability(p.sel, it.tool === 'sword' ? 1 : 2); } }
+    if (aimB) { p.mine.p = 0; if (mouse.lP && p.atkCD <= 0) { p.atkCD = .3; hand3('hit'); aimB.rock = .5; sfx('dig', 'wood'); if (SHARE.role === 'guest') SHARE.tell({ t: 'hitb', n: aimB.nid }); else hitBoat(aimB); } }
+    else if (aimM && !aimM.d.home) { p.mine.p = 0; if (p.atkCD <= 0 && (mouse.lP || TOUCH)) { let dmg = weaponDamage(held); if (!p.onGround && p.vy < 0 && !p.fly) { dmg = Math.round(dmg * 1.5); puff(aimM.x, aimM.y + aimM.h * .8, aimM.z, 7, ['#fff6a8', '#ffd24a'], 4); } if (aimM.d.player) SHARE.hit(aimM, dmg, aimM.x - p.x, aimM.z - p.z); else hurtMob(aimM, dmg, aimM.x - p.x, aimM.z - p.z, p.run ? 10 : 7); p.atkCD = .3; hand3('hit'); if (tool && !G.creative) useDurability(p.sel, it.tool === 'sword' ? 1 : 2); } }
     else if (aim && !BLOCK[aim.id].unb) {
       const m = p.mine; if (m.x !== aim.x || m.y !== aim.y || m.z !== aim.z) { m.x = aim.x; m.y = aim.y; m.z = aim.z; m.p = 0; m.snd = .13; }
       if (G.creative) { if (mouse.lP || p.placeCD <= 0) { break3(aim.x, aim.y, aim.z); p.placeCD = .24; hand3('hit'); } }
@@ -683,16 +694,16 @@ function act(dt) {
   } else p.mine.p = 0;
   if (it && it.kind === 'bow') {
     if (mouse.r && (G.creative || countItem(p.inv, I.ARROW) > 0)) { if (!p.bow) sfx('draw'); p.bow = Math.min(1, p.bow + dt * 1.1); }
-    else if (p.bow > 0) { if (p.bow > .15) { const d = dirOf(p.yaw, p.pitch), v = 9 + p.bow * 25; G.proj.push({ x: p.x + d[0] * .5, y: eye(p) - .08 + d[1] * .5, z: p.z + d[2] * .5, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, dmg: Math.round(2 + p.bow * 7), t: 0 }); sfx('bow', p.bow); hand3('shoot'); if (!G.creative) { removeItem(p.inv, I.ARROW, 1); useDurability(p.sel, 1); } } p.bow = 0; }
+    else if (p.bow > 0) { if (p.bow > .15) { const d = dirOf(p.yaw, p.pitch), v = 9 + p.bow * 25; arrow({ x: p.x + d[0] * .5, y: eye(p) - .08 + d[1] * .5, z: p.z + d[2] * .5, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, dmg: Math.round(2 + p.bow * 7), t: 0, by: 0 }); sfx('bow', p.bow); hand3('shoot'); if (!G.creative) { removeItem(p.inv, I.ARROW, 1); useDurability(p.sel, 1); } } p.bow = 0; }
   } else p.bow = 0;
   if (mouse.rP) {
     let done = false;
     if (aimM && aimM.d.home) { talk3(aimM); done = true; }
     else if (aimB) { if (!p.boat) { p.boat = aimB; p.vx = p.vy = p.vz = 0; sfx('step', 'wood'); toast(TOUCH ? 'Hold ▼ to get out' : 'W to row, A and D to steer, C to get out', '#e5e7eb', 4); } done = true; }
     else if (aim && !p.sneak) {
-      if (isChest(aim.id)) { const k = pk(aim.x, aim.y, aim.z); if (!W.chests.get(k)) W.chests.set(k, new Array(27).fill(null)); openInventory(k); done = true; }
+      if (isChest(aim.id)) { const k = pk(aim.x, aim.y, aim.z); if (SHARE.role === 'guest') SHARE.look(k, 'chest'); else { if (!W.chests.get(k)) W.chests.set(k, new Array(27).fill(null)); openInventory(k); } done = true; }
       else if (aim.id === T.TABLE) { GUI3.use('table'); openInventory(null); done = true; }
-      else if (isFurn(aim.id)) { const k = pk(aim.x, aim.y, aim.z); if (!W.furn.get(k)) W.furn.set(k, BLOCKS3.newFurnace()); GUI3.use('furnace', k); openInventory(null); done = true; }
+      else if (isFurn(aim.id)) { const k = pk(aim.x, aim.y, aim.z); if (SHARE.role === 'guest') SHARE.look(k, 'furnace'); else { if (!W.furn.get(k)) W.furn.set(k, BLOCKS3.newFurnace()); GUI3.use('furnace', k); openInventory(null); } done = true; }
       else if (isDoor(aim.id) || BASE[aim.id] === T.GATE) { swing(aim.x, aim.y, aim.z); done = true; }
       else if (aim.id === T.BEACON) { useBeacon(held); done = true; }
       else if (aim.id === T.BEDROLL) { sleep3(); done = true; }
@@ -701,7 +712,7 @@ function act(dt) {
     if (!done && it && it.kind === 'armor') { const o = p.arm[it.slot]; p.arm[it.slot] = held; p.inv[p.sel] = o; sfx('equip'); done = true; }
     if (!done && it && aim && it.kind === 'tool' && aim.n[1] > 0 && !get(aim.x, aim.y + 1, aim.z)) { const to = it.tool === 'hoe' && [T.GRASS, T.DIRT, T.PATH].includes(aim.id) ? T.FARMLAND : it.tool === 'shovel' && [T.GRASS, T.DIRT].includes(aim.id) ? T.PATH : 0; if (to) { setB(aim.x, aim.y, aim.z, to); sfx('dig', 'dirt'); chips(aim, 5); if (!G.creative) useDurability(p.sel, 1); if (to === T.FARMLAND) GOALS3.on('till'); done = true; } }
     if (!done && it && it.kind === 'seeds' && aim && aim.id === T.FARMLAND && !get(aim.x, aim.y + 1, aim.z)) { setB(aim.x, aim.y + 1, aim.z, T.WHEAT0); W.crops.set(pk(aim.x, aim.y + 1, aim.z), 0); useOne(p); sfx('place', 'grass'); done = true; }
-    if (!done && it && it.kind === 'boat') { const d = aimD; let hit = null; for (let t = .5; t < 5.5 && !hit; t += .1) { const x = p.x + d[0] * t, y = eye(p) + d[1] * t, z = p.z + d[2] * t, id = get(F(x), F(y), F(z)); if (id === T.WATER) hit = [x, F(y) + 1, z]; else if (S3[id]) { hit = [x - d[0] * .3, F(y - d[1] * .3) + .05, z - d[2] * .3]; } } if (hit && !hits(hit[0], hit[1], hit[2], .6, .5)) { G.boats.push(newBoat(hit[0], hit[1], hit[2], p.yaw)); useOne(p); sfx('splash'); done = true; } }
+    if (!done && it && it.kind === 'boat') { const d = aimD; let hit = null; for (let t = .5; t < 5.5 && !hit; t += .1) { const x = p.x + d[0] * t, y = eye(p) + d[1] * t, z = p.z + d[2] * t, id = get(F(x), F(y), F(z)); if (id === T.WATER) hit = [x, F(y) + 1, z]; else if (S3[id]) { hit = [x - d[0] * .3, F(y - d[1] * .3) + .05, z - d[2] * .3]; } } if (hit && !hits(hit[0], hit[1], hit[2], .6, .5)) { if (SHARE.role === 'guest') SHARE.tell({ t: 'bput', p: [hit[0], hit[1], hit[2], p.yaw] }); else G.boats.push(newBoat(hit[0], hit[1], hit[2], p.yaw)); useOne(p); sfx('splash'); done = true; } }
     if (!done && held && held.id === I.SHARD) { toast('Bring Star Shards to the Sky Beacon near your spawn', '#a5f3fc'); done = true; }
     if (done) { p.placeCD = .3; if (!p.eat) hand3('use'); }
   }
@@ -715,14 +726,14 @@ function act(dt) {
 const CHAT = ['Lovely day for digging, is it not?', 'The old towers scare me. Something golden glows up there.', 'My wheat grows best near water. Well, it grows, anyway.', 'Keep your torches lit. The Boomcaps hate the light.', 'I once saw the Sky Beacon shine. I was very small.', 'Shut the door behind you, please!', 'There are old mines around here. Look for a little hut with a ladder.', 'If you find a chest in the desert, dig under the coloured floor.', 'Zenith never stops talking, does he?'];
 const SWAPS = [[I.WHEATI, 6, I.BREAD, 3], [I.COAL, 8, I.IRON, 2], [I.IRON, 4, T.LANTERN, 3], [I.GOLD, 3, I.DIAMOND, 1], [I.LEATHER, 4, I.IRON, 2], [T.WOOL, 4, I.APPLE, 5], [I.STRING, 5, I.ARROW, 10]];
 // settlers chat, and swap things when you hold what they want
-function talk3(m) { const p = G.player, h = p.held, q = m.swap || (m.swap = SWAPS[Math.random() * SWAPS.length | 0]); m.vx = m.vz = 0; if (h && h.id === q[0] && h.n >= q[1]) { h.n -= q[1]; if (h.n <= 0) p.inv[p.sel] = null; const left = addToSlots(p.inv, q[2], q[3], INV_ORDER); if (left) throwItem(newSlot(q[2], left)); sfx('pickup'); sfx('villager'); toast(`Deal! ${q[3]} ${ITEM[q[2]].n}`, '#b9f6a4', 4); GOALS3.on('trade'); return; } sfx('villager'); m.said = !m.said; toast(m.said ? CHAT[Math.random() * CHAT.length | 0] : `I will swap ${q[3]} ${ITEM[q[2]].n} for ${q[1]} ${ITEM[q[0]].n}.`, '#ffe9a8', 5); }
+function talk3(m) { const p = G.player, h = p.held, q = m.swap || (m.swap = SWAPS[(m.nid || Math.random() * 97 | 0) % SWAPS.length]); m.vx = m.vz = 0; if (h && h.id === q[0] && h.n >= q[1]) { h.n -= q[1]; if (h.n <= 0) p.inv[p.sel] = null; const left = addToSlots(p.inv, q[2], q[3], INV_ORDER); if (left) throwItem(newSlot(q[2], left)); sfx('pickup'); sfx('villager'); toast(`Deal! ${q[3]} ${ITEM[q[2]].n}`, '#b9f6a4', 4); GOALS3.on('trade'); return; } sfx('villager'); m.said = !m.said; toast(m.said ? CHAT[Math.random() * CHAT.length | 0] : `I will swap ${q[3]} ${ITEM[q[2]].n} for ${q[1]} ${ITEM[q[0]].n}.`, '#ffe9a8', 5); }
 // which way you are looking: 0 south, 1 west, 2 north, 3 east
 const facing = yaw => { const x = -Math.sin(yaw), z = -Math.cos(yaw); return Math.abs(x) > Math.abs(z) ? (x > 0 ? 3 : 1) : z > 0 ? 0 : 2; };
 const rests = b => S3[b] || (PART[b] && PART[b].some(q => q[4] >= 16 && q[0] <= 6 && q[3] >= 10 && q[2] <= 6 && q[5] >= 10));   // can something stand on top of this?
 const touches = (id, x, y, z) => { const P = PART[id] ? PART[id] : S3[id] ? [[0, 0, 0, 16, 16, 16]] : []; for (const e of [G.player, ...G.mobs, ...G.boats]) for (const q of P) if (e.x + e.r > x + q[0] / 16 && e.x - e.r < x + q[3] / 16 && e.z + e.r > z + q[2] / 16 && e.z - e.r < z + q[5] / 16 && e.y + e.h > y + q[1] / 16 && e.y < y + Math.min(16, q[4]) / 16 - .001) return true; return false; };
 function place3(id) {
-  const p = G.player, b = BLOCK[id], base = BASE[id], look = facing(p.yaw), face = (look + 2) % 4; let { x, y, z } = aim; const hy = eye(p) + dirOf(p.yaw, p.pitch)[1] * aim.t - y, slab = b.shape === 'slab'; let high = aim.n[1] < 0 || (!aim.n[1] && hy > .5);
-  const put = q => { setB(x, y, z, q); useOne(p); p.placeCD = .21; hand3('place'); G.stats.placed++; sfx('place', matOf(q)); dust(x, y, z, q); settle(x, y, z); GOALS3.on('place', base); };
+  const p = G.player, b = BLOCK[id], base = BASE[id], look = facing(p.yaw), face = (look + 2) % 4; let { x, y, z } = aim; const hy = aimY + aimD[1] * aim.t - y, slab = b.shape === 'slab'; let high = aim.n[1] < 0 || (!aim.n[1] && hy > .5);
+  const put = q => { setB(x, y, z, q); useOne(p); p.placeCD = .21; hand3('place'); G.stats.placed++; sfx('place', matOf(q)); dust(x, y, z, q); if (SHARE.role !== 'guest') settle(x, y, z); GOALS3.on('place', base); };
   if (slab && BASE[aim.id] === base && ((OPEN[aim.id] && aim.n[1] < 0) || (!OPEN[aim.id] && aim.n[1] > 0))) { if (!touches(FULL[id], x, y, z)) put(FULL[id]); return; }   // two slabs make a whole block
   if (!BLOCK[aim.id].rep) { x += aim.n[0]; y += aim.n[1]; z += aim.n[2]; } if (y < 1 || y >= H) return; const cur = get(x, y, z); if (slab && cur && BASE[cur] === base) { if (!touches(FULL[id], x, y, z)) put(FULL[id]); return; } if (cur && !BLOCK[cur].rep) return;
   const below = get(x, y - 1, z), floor = rests(below), side = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, c]) => S3[get(x + a, y, z + c)]);
@@ -732,16 +743,21 @@ function place3(id) {
 }
 // open or close a door or gate
 function swing(x, y, z) { const id = get(x, y, z), to = id ^ 1, p = G.player; if (OPEN[id] && PART[to] && touches(to, x, y, z)) return; if (isDoor(id)) { const low = BASE[get(x, y - 1, z)] === BASE[id] ? y - 1 : y; for (const k of [0, 1]) if (BASE[get(x, low + k, z)] === BASE[id]) setB(x, low + k, z, to); } else setB(x, y, z, to); sfx('door', !OPEN[id]); hand3('use'); }
-function dropChest(x, y, z) { const k = pk(x, y, z), c = W.chests.get(k); if (c) for (const s of c) if (s) drop(x + .5, y + .5, z + .5, s); W.chests.set(k, null); }
+function dropChest(x, y, z) { const k = pk(x, y, z); SHARE.gone(k); const c = W.chests.get(k); if (c) for (const s of c) if (s) drop(x + .5, y + .5, z + .5, s); W.chests.set(k, null); }
 // everything that has to happen when a block goes away: contents spill, the other half of a door goes too
 function clearB(x, y, z, give) {
-  const id = get(x, y, z), k = pk(x, y, z); if (isChest(id)) dropChest(x, y, z); if (isFurn(id)) { const f = W.furn.get(k); if (f) for (const q of [f.in, f.fuel, f.out]) if (q) drop(x + .5, y + .5, z + .5, q); W.furn.delete(k); } W.crops.delete(k);
+  const id = get(x, y, z), k = pk(x, y, z); if (isChest(id)) dropChest(x, y, z); if (isFurn(id)) { SHARE.gone(k); const f = W.furn.get(k); if (f) for (const q of [f.in, f.fuel, f.out]) if (q) drop(x + .5, y + .5, z + .5, q); W.furn.delete(k); } W.crops.delete(k);
   if (isDoor(id)) { const o = BASE[get(x, y + 1, z)] === BASE[id] ? y + 1 : BASE[get(x, y - 1, z)] === BASE[id] ? y - 1 : 0; if (o) setB(x, o, z, 0); } setB(x, y, z, 0); if (give) for (const d of BLOCKS3.drops(id)) drop(x + .5, y + .4, z + .5, newSlot(d[0], d[1]));
 }
 function pop(x, y, z) { crumbs(x, y, z, get(x, y, z), 5); clearB(x, y, z, !G.creative); }
 function break3(x, y, z) {
-  const id = get(x, y, z), p = G.player; crumbs(x, y, z, id, 26); sfx('break', matOf(id)); GOALS3.on('mine', id); G.stats.mined++; clearB(x, y, z, !G.creative && canHarvest(id, p.held)); settle(x, y, z);
+  const id = get(x, y, z), p = G.player; crumbs(x, y, z, id, 26); sfx('break', matOf(id)); GOALS3.on('mine', id); G.stats.mined++;
+  if (SHARE.role === 'guest') { const m = mineNow; mineNow = false; SHARE.brk(x, y, z, p.held ? p.held.id : 0); if (isDoor(id)) for (const k of [-1, 1]) if (BASE[get(x, y + k, z)] === BASE[id]) setB(x, y + k, z, 0); setB(x, y, z, 0); mineNow = m; return; }   // gone at once here, the host does the rest
+  SHARE.fx(x, y, z, id, 0); clearB(x, y, z, !G.creative && canHarvest(id, p.held)); settle(x, y, z);
 }
+// somebody else broke a block in the world this player hosts
+function breakFor(from, x, y, z, tool) { ensure(x >> 4, z >> 4); const id = get(x, y, z); if (!id || BLOCK[id].unb) return false; if (nearMe(x, y, z) < 24) { crumbs(x, y, z, id, 26); sfxAt(nearMe(x, y, z), 'break', matOf(id)); } SHARE.fx(x, y, z, id, from); clearB(x, y, z, !G.creative && canHarvest(id, tool ? { id: tool } : null)); settle(x, y, z); return true; }
+const nearMe = (x, y, z) => Math.hypot(x + .5 - G.player.x, y + .5 - G.player.y, z + .5 - G.player.z);
 function settle(x, y, z) {   // gravity blocks, unsupported plants & torches, water flowing in
   const up = get(x, y + 1, z);
   if (!get(x, y, z)) {
@@ -760,13 +776,17 @@ function flowTick(dt) {
 function useBeacon(held) {
   if (G.shards >= 3) { toast('The Sky Beacon shines over your world', '#a5f3fc'); return; }
   if (!held || held.id !== I.SHARD) { toast(`The Sky Beacon needs Star Shards (${G.shards}/3)`, '#a5f3fc'); return; }
-  G.shards++; removeItem(G.player.inv, I.SHARD, 1); sfx('eye'); hand3('use'); GOALS3.on('shard', G.shards); const b = W.beacon; puff(b.x + .5, b.y + 2.2, b.z + .5, 30, ['#7fe9ff', '#ffe58a', '#ffffff'], 5, 1);
+  removeItem(G.player.inv, I.SHARD, 1); hand3('use'); if (SHARE.role === 'guest') { SHARE.tell({ t: 'shard' }); return; } SHARE.shards(G.shards + 1); shardFx();
+}
+function shardFx() {
+  sfx('eye'); GOALS3.on('shard', G.shards); const b = W.beacon; puff(b.x + .5, b.y + 2.2, b.z + .5, 30, ['#7fe9ff', '#ffe58a', '#ffffff'], 5, 1);
   if (G.shards >= 3) { sfx('victory'); G.party = 9; GOALS3.finale(); } else toast(`Star Shard placed (${G.shards}/3)`, '#a5f3fc');
 }
 
 // ---------------------------------------------------------------------
 //  Boats, furnaces and fields
 // ---------------------------------------------------------------------
+function hitBoat(b) { b.rock = .5; b.hp -= G.creative ? 9 : 1; if (b.hp > 0) return; b.dead = true; if (!G.creative) drop(b.x, b.y + .3, b.z, newSlot(I.BOAT, 1)); sfxAt(nearMe(b.x, b.y, b.z), 'break', 'wood'); }
 const newBoat = (x, y, z, yaw) => ({ x, y, z, ox: x, oy: y, oz: z, vx: 0, vy: 0, vz: 0, yaw, oyaw: yaw, vr: 0, r: .62, h: .5, hp: 4, rock: 0, pad: 0, onGround: false });
 function row(p, b, dt, mx, mz, K) {
   b.vr += (-mx * 2.1 - b.vr) * Math.min(1, dt * 5); const f = mz > 0 ? 7.5 : mz < 0 ? -3 : 0, sx = -Math.sin(b.yaw), sz = -Math.cos(b.yaw); b.vx += sx * f * dt * (b.wet ? 1 : .25); b.vz += sz * f * dt * (b.wet ? 1 : .25); b.pad += (Math.abs(mz) + Math.abs(mx) * .6) * dt * 5; if (b.wet && (mz || mx) && Math.floor(b.pad / 3.1) !== b.stroke) { b.stroke = Math.floor(b.pad / 3.1); sfx('step', 'water'); }
@@ -775,6 +795,7 @@ function row(p, b, dt, mx, mz, K) {
 }
 function boats(dt) {
   for (const b of G.boats) {
+    if (b.rider || (SHARE.role === 'guest' && b !== G.player.boat)) { b.rock = Math.max(0, b.rock - dt); continue; }   // moved by whoever sits in it, or by the host
     const X = F(b.x), Z = F(b.z); let y = F(b.y + .35); b.wet = get(X, y, Z) === T.WATER || get(X, F(b.y + .05), Z) === T.WATER; if (b.wet) { while (get(X, y + 1, Z) === T.WATER) y++; const top = y + .9 - .3 + Math.sin(G.run * 1.7 + b.x) * .02; b.vy += ((top - b.y) * 26 - b.vy * 7) * dt; } else b.vy = Math.max(-30, b.vy - 22 * dt);
     const k = Math.pow(b.wet ? .42 : .03, dt); b.vx *= k; b.vz *= k; const sp = Math.hypot(b.vx, b.vz); if (sp > 7) { b.vx *= 7 / sp; b.vz *= 7 / sp; } if (b !== G.player.boat) b.vr *= Math.pow(.1, dt); b.yaw += b.vr * dt; b.rock = Math.max(0, b.rock - dt); if (chunkAt(X, Z)) move3(b, dt); if (b.wall) { b.vx *= .6; b.vz *= .6; } if (b.y < -10) b.dead = true;
     if (b.wet && sp > 2.2 && Math.random() < dt * sp * 4) { const a = b.yaw + (Math.random() - .5); part3(b.x + Math.sin(a) * .9, b.y + .3, b.z + Math.cos(a) * .9, (Math.random() - .5) * 1.2, 1 + Math.random(), (Math.random() - .5) * 1.2, .45, .07, '#dff1ff', 9); }
@@ -782,7 +803,10 @@ function boats(dt) {
   if (G.boats.some(b => b.dead)) { if (G.player.boat && G.player.boat.dead) G.player.boat = null; G.boats = G.boats.filter(b => !b.dead); }
 }
 let farmT = 0;
+// footsteps of the others
+function walkers(dt) { for (const o of PLAYERS3.list) { if (!o.seen || !o.alive || !o.onGround || o.sneak) continue; const v = Math.hypot(o.vx, o.vz), d = nearMe(o.x, o.y, o.z); if (v < 1 || d > 18) continue; o.step = (o.step || 0) + v * dt; if (o.step > 1.75) { o.step = 0; sfxAt(d, 'step', matOf(get(F(o.x), F(o.y - .2), F(o.z)) || T.DIRT)); } } }
 function works(dt) {
+  if (SHARE.role === 'guest') { SHARE.simmer(dt); return; }
   for (const [k, f] of W.furn) { const [x, y, z] = k.split(',').map(Number); if (!chunkAt(x, z)) continue; if (BLOCKS3.smelt(f, dt)) { const id = get(x, y, z); if (isFurn(id)) { const d = DIRN[id]; setB(x, y, z, f.burn > 0 ? T.FURNL + d : d ? T.FURN1 - 1 + d : T.FURNACE); } } if (f.burn > 0 && Math.random() < dt * 5) { const id = get(x, y, z), q = [[0, 1], [-1, 0], [0, -1], [1, 0]][DIRN[id]]; part3(x + .5 + q[0] * .54 + (q[0] ? 0 : (Math.random() - .5) * .5), y + .25 + Math.random() * .2, z + .5 + q[1] * .54 + (q[1] ? 0 : (Math.random() - .5) * .5), 0, .4, 0, .5, .05, Math.random() < .6 ? '#ffb43a' : '#6a6a70', -.4, { glow: 1.4 }); } }
   farmT -= dt; if (farmT > 0) return; farmT = 1; for (const [k, t] of W.crops) { const [x, y, z] = k.split(',').map(Number); if (!chunkAt(x, z)) continue; const id = get(x, y, z); if (BASE[id] !== T.WHEAT0) { W.crops.delete(k); continue; } const n = t + (Math.max(getL(x, y, z, 1), getL(x, y, z, 0)) > 8 ? .6 + Math.random() * .8 : 0), s = Math.min(3, F(n / 70)); if (s > id - T.WHEAT0) setB(x, y, z, s > 2 ? T.WHEAT : T.WHEAT0 + s); if (s > 2) W.crops.delete(k); else W.crops.set(k, n); }
 }
@@ -809,18 +833,20 @@ function ambient(dt) {
   const p = G.player; for (let i = 0; i < 26; i++) { const x = F(p.x + (Math.random() - .5) * 24), y = F(p.y + (Math.random() - .5) * 14), z = F(p.z + (Math.random() - .5) * 24), id = get(x, y, z); if (id === T.TORCH) { let ox = .5, oz = .5, up = .66; if (!S3[get(x, y - 1, z)]) { up = .8; if (S3[get(x + 1, y, z)]) ox = .8; else if (S3[get(x - 1, y, z)]) ox = .2; else if (S3[get(x, y, z + 1)]) oz = .8; else oz = .2; } part3(x + ox, y + up, z + oz, (Math.random() - .5) * .1, .35 + Math.random() * .3, (Math.random() - .5) * .1, .5 + Math.random() * .4, .055, Math.random() < .6 ? '#ffb43a' : '#ff7a24', -.4, { glow: 1.6 }); if (Math.random() < .3) part3(x + ox, y + up + .1, z + oz, 0, .5, 0, 1.1, .06, '#5a5a62', -.3); } else if (id === T.PLEAVES && Math.random() < .5 && !get(x, y - 1, z)) part3(x + Math.random(), y - .05, z + Math.random(), .5 + Math.random() * .4, -.5, .2, 5, .07, Math.random() < .5 ? '#f6bdd2' : '#ffd9e6', .12, { sway: 1 }); }
   if (G.isNight && Math.random() < dt * 5) { const x = p.x + (Math.random() - .5) * 30, z = p.z + (Math.random() - .5) * 30, y = F(p.y) + 1 + Math.random() * 3; if (get(F(x), F(y), F(z)) === 0 && getL(F(x), F(y), F(z), 1) > 12) part3(x, y, z, (Math.random() - .5) * .5, .1, (Math.random() - .5) * .5, 4, .05, '#d8ff7a', 0, { glow: 2.4, sway: 1, blink: 1 }); }
 }
+// a new morning in a shared world
+function morning() { const p = G.player; if (p.alive) p.hp = Math.min(20, p.hp + 6); G.mobs = G.mobs.filter(m => !m.d.hostile); GOALS3.on('day', G.dayCount); GOALS3.on('sleep'); toast(`Good morning! Day ${G.dayCount}`, '#ffe9a8', 4); }
 function sleep3() {
   const p = G.player; W.spawn = { x: p.x, y: p.y + .05, z: p.z }; if (!G.isNight && G.time < .52) { toast('You will come back here if you die. Sleep when it gets dark.', '#a5f3fc', 4); return; }
   if (G.mobs.some(m => m.d.hostile && !m.dying && Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z) < 9)) { toast('You cannot rest with monsters nearby', '#fca5a5', 3); return; }
-  if (G.sleeping) return; G.sleeping = 1; const f = $('fade'); f.textContent = ''; f.style.transition = 'opacity .9s'; f.style.opacity = 1; const g = G; setTimeout(() => { f.style.opacity = 0; if (G !== g) return; G.sleeping = 0; if (G.time > .3) G.dayCount++; G.time = .012; p.hp = Math.min(20, p.hp + 6); G.mobs = G.mobs.filter(m => !m.d.hostile); GOALS3.on('day', G.dayCount); GOALS3.on('sleep'); toast(`Good morning! Day ${G.dayCount}`, '#ffe9a8', 4); }, 1500);
+  if (G.sleeping) return; if (SHARE.role) { SHARE.bed(); return; } G.sleeping = 1; const f = $('fade'); f.textContent = ''; f.style.transition = 'opacity .9s'; f.style.opacity = 1; const g = G; setTimeout(() => { f.style.opacity = 0; if (G !== g) return; G.sleeping = 0; if (G.time > .3) G.dayCount++; G.time = .012; p.hp = Math.min(20, p.hp + 6); G.mobs = G.mobs.filter(m => !m.d.hostile); GOALS3.on('day', G.dayCount); GOALS3.on('sleep'); toast(`Good morning! Day ${G.dayCount}`, '#ffe9a8', 4); }, 1500);
 }
 function update3(dt) {
-  if (STATE === 'paused' || STATE === 'loading') return; snap(); G.run += dt;
+  if ((STATE === 'paused' && !SHARE.role) || STATE === 'loading') return; const guest = SHARE.role === 'guest'; snap(); G.run += dt;
   G.time += dt / DAY3; if (G.time >= 1) { G.time -= 1; G.dayCount++; toast(`Day ${G.dayCount}`, '#ffe9a8'); GOALS3.on('day', G.dayCount); }
   G.daylight = dayCurve3(G.time); const night = G.daylight < .45; if (night && !G.isNight && G.lastNightToast !== G.dayCount) { G.lastNightToast = G.dayCount; if (!G.creative) { toast('Night is falling... stay near the light!', '#a5b4fc', 4.5); sfx('night'); VOICE3.say('night'); } } G.isNight = night;
   for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0); G.shake = Math.max(0, G.shake - dt); G.hurtFlash = Math.max(0, G.hurtFlash - dt);
-  updateP(dt); PLAYERS3.tick(dt); for (const m of G.mobs) if (!m.dead) updateMob(m, dt); G.mobs = G.mobs.filter(m => !m.dead);
-  for (const d of G.drops) updateDrop(d, dt); G.drops = G.drops.filter(d => !d.dead); updateProj(dt); updateParts(dt); spawn3(dt); if (W.guests.length) moveIn(); flowTick(dt); boats(dt); works(dt); ambient(dt); GOALS3.tick(dt);
+  updateP(dt); SHARE.tick(dt); if (guest) SHARE.creatures(dt); else for (const m of G.mobs) if (!m.dead) updateMob(m, dt); G.mobs = G.mobs.filter(m => !m.dead);
+  if (guest) SHARE.things(dt); else for (const d of G.drops) updateDrop(d, dt); G.drops = G.drops.filter(d => !d.dead); updateProj(dt); updateParts(dt); if (guest) { G.flow.length = W.guests.length = 0; } else { spawn3(dt); if (W.guests.length) moveIn(); flowTick(dt); } boats(dt); works(dt); if (SHARE.role) walkers(dt); ambient(dt); GOALS3.tick(dt);
   if (G.party > 0) { G.party -= dt; if (Math.random() < dt * 5) { const b = W.beacon, x = b.x + (Math.random() - .5) * 16, y = b.y + 9 + Math.random() * 8, z = b.z + (Math.random() - .5) * 16, c = FWC[Math.random() * FWC.length | 0]; for (let i = 0; i < 34; i++) { const a = Math.random() * TAU, q = Math.random() * 2 - 1, r = Math.sqrt(1 - q * q) * 7; part3(x, y, z, Math.cos(a) * r, q * 7, Math.sin(a) * r, 1.1, .16, c, 5); } sfx('boom'); } }
   mouse.lP = mouse.rP = mouse.rR = false;
 }
@@ -896,6 +922,14 @@ const texS = gl.createTexture();
   paint('pupil', () => C('#2f62bd')); paint('lid', () => C('#dda673'));
   gl.bindTexture(gl.TEXTURE_2D, texS); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 }
+// Minecraft skins: 64x64, the usual places for every body part and its second layer
+const SKN = { head: [0, 0, 8, 8, 8], hat: [32, 0, 8, 8, 8], body: [16, 16, 8, 12, 4], coat: [16, 32, 8, 12, 4], armR: [40, 16, 4, 12, 4], sleeveR: [40, 32, 4, 12, 4], armL: [32, 48, 4, 12, 4], sleeveL: [48, 48, 4, 12, 4], legR: [0, 16, 4, 12, 4], trouserR: [0, 32, 4, 12, 4], legL: [16, 48, 4, 12, 4], trouserL: [0, 48, 4, 12, 4] };
+for (const k of ['armR', 'sleeveR', 'armL', 'sleeveL']) SKN[k + 's'] = [...SKN[k].slice(0, 2), 3, 12, 4];
+for (const k in SKN) { const [a, b, w, h, d] = SKN[k], r = (x, y, W, H) => [(a + x) * 2, (b + y), W * 2, H]; SK['k_' + k] = [r(0, d, d, h), r(d + w, d, d, h), r(d, 0, w, d), r(d + w, 0, w, d), r(2 * d + w, d, w, h), r(d, d, w, h)]; }   // times two: a skin is half as wide as the sheet the drawing code expects
+let mySkin = null;
+function makeSkin(canvas, slim) { const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return { tex, slim: !!slim }; }
+const freeSkin = k => { if (k) gl.deleteTexture(k.tex); };
+const skinOf = p => p === G.player ? mySkin : p.skin;
 const WHITE = [255, 255, 255], ARM_T = [[176, 112, 70], [255, 255, 255], [92, 246, 228]];   // leather, iron, diamond
 // one textured box; sizes in model units, g grows it on every side
 function sbox(M, part, x0, y0, z0, x1, y1, z1, g = 0, tint = WHITE, k = PK) {
@@ -904,24 +938,25 @@ function sbox(M, part, x0, y0, z0, x1, y1, z1, g = 0, tint = WHITE, k = PK) {
 }
 // One player's body. p is whose (this player or another one), o says how: the doll in the inventory only turns its head and eyes.
 function drawChase(M, p, o) {
-  const A4 = p.arm.map(a => a && ARM_T[ITEM[a.id].set]), at = A4[1], sit = p.boat && !o.doll, q = o.doll ? PLAYERS3.REST : p.po || PLAYERS3.REST, sn = q.sn, id = p.held ? p.held.id : 0, idle = Math.sin(T3 * 1.7) * .035, U = PK, own = !o.doll; ev = 0;
+  const A4 = p.arm.map(a => a && ARM_T[ITEM[a.id].set]), at = A4[1], sit = p.boat && !o.doll, q = o.doll ? PLAYERS3.REST : p.po || PLAYERS3.REST, sn = q.sn, id = p.held ? p.held.id : 0, idle = Math.sin(T3 * 1.7) * .035, U = PK, own = !o.doll, skin = o.skin !== undefined ? o.skin : skinOf(p), S1 = skin && skin.slim ? 's' : '', wear = []; ev = 0;
+  const armor = (...a) => { if (skin) wear.push(a); else sbox(...a); };   // armor sits on another picture than a skin, so it is drawn after it
   // legs swing with the distance walked; the hips sink as the legs spread, so the feet stay on the ground
   const s = Math.sin(p.anim * .92), leg = s * q.go * lerp(1.0, 1.3, q.run) * (1 - sn * .35), arm = s * q.go * lerp(.85, 1.3, q.run), tw = s * q.go * lerp(.08, .15, q.run), dip = (1 - Math.cos(leg)) * 11 * (1 - q.air) * .8, lean = .15 * q.run * q.go + q.fly * clamp(q.v / 19, 0, 1) * .7;
   if (dip) M = mMul(M, mT(0, -dip * U, 0)); if (q.swim > .01) M = mMul(M, mMul(mT(0, 14 * U, 0), mMul(mX(-1.25 * q.swim), mT(0, -14 * U, 0))));
   const Tq = mMul(M, mMul(mT(0, (12 - 1.4 * sn) * U, 2.2 * U * sn), mMul(mY(tw), mX(-.45 * sn - lean))));
-  sbox(Tq, 'body', -4, 0, -2, 4, 12, 2, -.02); if (at) sbox(Tq, 'plate', -4, 0, -2, 4, 12, 2, .55, at);
-  const N = mMul(Tq, mMul(mT(0, 12 * U, 0), mMul(mY(o.hy - tw), mX(o.hp + .45 * sn + lean + 1.05 * q.swim)))); sbox(N, 'head', -4, 0, -4, 4, 8, 4); sbox(N, 'hair', -4, 0, -4, 4, 8, 4, .5);
-  const blink = T3 % 4.3 < .13; for (const e of [-2, 2]) { if (blink) sbox(N, 'lid', e - 1, 3, -4.06, e + 1, 4, -4.02); else sbox(N, 'pupil', e - .5 + (o.lx || (e > 0 ? -.35 : .35) * .4) * .5, 3, -4.05, e + .5 + (o.lx || (e > 0 ? -.35 : .35) * .4) * .5, 4, -4.01); }
-  if (A4[0]) sbox(N, 'helm', -4, 0, -4, 4, 8, 4, .95, A4[0]);
+  if (skin) { sbox(Tq, 'k_body', -4, 0, -2, 4, 12, 2, -.02); sbox(Tq, 'k_coat', -4, 0, -2, 4, 12, 2, .25); } else sbox(Tq, 'body', -4, 0, -2, 4, 12, 2, -.02); if (at) armor(Tq, 'plate', -4, 0, -2, 4, 12, 2, .55, at);
+  const N = mMul(Tq, mMul(mT(0, 12 * U, 0), mMul(mY(o.hy - tw), mX(o.hp + .45 * sn + lean + 1.05 * q.swim)))); if (skin) { sbox(N, 'k_head', -4, 0, -4, 4, 8, 4); sbox(N, 'k_hat', -4, 0, -4, 4, 8, 4, .5); } else { sbox(N, 'head', -4, 0, -4, 4, 8, 4); sbox(N, 'hair', -4, 0, -4, 4, 8, 4, .5); }
+  const blink = T3 % 4.3 < .13; if (!skin) for (const e of [-2, 2]) { if (blink) sbox(N, 'lid', e - 1, 3, -4.06, e + 1, 4, -4.02); else sbox(N, 'pupil', e - .5 + (o.lx || (e > 0 ? -.35 : .35) * .4) * .5, 3, -4.05, e + .5 + (o.lx || (e > 0 ? -.35 : .35) * .4) * .5, 4, -4.01); }
+  if (A4[0]) armor(N, 'helm', -4, 0, -4, 4, 8, 4, .95, A4[0]);
   let H1 = null; const sw = p.swing > 0 ? Math.sin(Math.PI * smooth(1 - p.swing)) : 0; for (const e of [-1, 1]) {
     let ax = -arm * e, az = e * (.05 + idle + .3 * q.air + .22 * q.fly), ay = 0, lx = leg * e; if (e > 0 && id) ax = ax * .7 + .3;
     ax += q.air * (.35 - .5 * q.up) - q.fly * .35; lx += q.air * e * (.38 + .12 * q.up) - q.fly * (.12 + clamp(q.v / 19, 0, 1) * .3) + q.fly * Math.sin(T3 * 2.1 + e) * .06;
     if (q.swim > .01) { ax = lerp(ax, 1.7 + Math.sin(T3 * 5.2 + e * Math.PI / 2) * 1.15, q.swim); lx = lerp(lx, Math.sin(T3 * 11 + e * Math.PI / 2) * .42, q.swim); } if (q.climb > .01) { const c = Math.sin(p.y * 4.4 + e * Math.PI / 2); ax = lerp(ax, 2.35 + c * .45, q.climb); lx = lerp(lx, .35 - c * .4, q.climb); }
     if (e > 0) { ax += sw * 1.25; ay = sw * .4; } if (p.bow > 0 && own) { ax = Math.PI / 2 + p.pitch + lean; az = 0; ay = e > 0 ? .1 : -.55; } if (p.eat > 0 && e > 0 && own) { ax = 1.5 + Math.sin(T3 * 24) * .08; ay = .5; }
-    const A = mMul(Tq, mMul(mT(e * 6 * U, 10 * U, 0), mMul(mY(ay), mMul(mZ(az), mX(ax))))); sbox(A, 'arm', -2, -10, -2, 2, 2, 2); if (at) sbox(A, 'pad', -2, -10, -2, 2, 2, 2, .5, at); if (e > 0) H1 = A;
-    const B = mMul(M, mMul(mT(e * 2 * U, 12 * U, 2.6 * U * sn), sit ? mMul(mY(e * -.25), mX(1.42)) : mX(lx))); sbox(B, 'leg', -2, -12, -2, 2, 0, 2, -.005 * e); if (A4[2]) sbox(B, 'greave', -2, -12, -2, 2, 0, 2, .3, A4[2]); if (A4[3]) sbox(B, 'boot', -2, -12, -2, 2, 0, 2, .5, A4[3]);
+    const A = mMul(Tq, mMul(mT(e * 6 * U, 10 * U, 0), mMul(mY(ay), mMul(mZ(az), mX(ax))))); if (skin) { const n = e > 0 ? 'R' : 'L', a = S1 && e < 0 ? -1 : -2, b = S1 && e > 0 ? 1 : 2; sbox(A, 'k_arm' + n + S1, a, -10, -2, b, 2, 2); sbox(A, 'k_sleeve' + n + S1, a, -10, -2, b, 2, 2, .25); } else sbox(A, 'arm', -2, -10, -2, 2, 2, 2); if (at) armor(A, 'pad', -2, -10, -2, 2, 2, 2, .5, at); if (e > 0) H1 = A;
+    const B = mMul(M, mMul(mT(e * 2 * U, 12 * U, 2.6 * U * sn), sit ? mMul(mY(e * -.25), mX(1.42)) : mX(lx))); if (skin) { const n = e > 0 ? 'R' : 'L'; sbox(B, 'k_leg' + n, -2, -12, -2, 2, 0, 2, -.005 * e); sbox(B, 'k_trouser' + n, -2, -12, -2, 2, 0, 2, .25 - .005 * e); } else sbox(B, 'leg', -2, -12, -2, 2, 0, 2, -.005 * e); if (A4[2]) armor(B, 'greave', -2, -12, -2, 2, 0, 2, .3, A4[2]); if (A4[3]) armor(B, 'boot', -2, -12, -2, 2, 0, 2, .5, A4[3]);
   }
-  flushE(2);
+  if (skin) { bindT(9, skin.tex); flushE(9); for (const a of wear) sbox(...a); } flushE(2);
   if (id && isCube(id)) { const k = KIND[id] === 3 ? 3 : 0; wHd.v = 0; box(wHd, -.15, -.15, -.15, .15, id === T.BEDROLL ? -.05 : .15, .15, FACE[id], ES, k ? 255 : EB, { M: mMul(H1, mMul(mT(0, -10.5 * U, -2.8 * U), mY(.75))), kind: k }); flushC(wHd); }
   else if (id) { const k = ITEM[id].kind, z = k === 'tool' ? .9 : k === 'bow' ? .8 : .5; icon(mMul(H1, mMul(mT(0, -9.4 * U, k === 'tool' ? 0 : -1.5 * U), mMul(mY(Math.PI / 2), mMul(mZ(k === 'tool' ? -.75 : k === 'bow' ? -Math.PI / 4 : 0), k === 'tool' ? mT(.33 * z, .33 * z, 0) : mT(k === 'bow' ? -.05 : .06, 0, 0))))), k === 'bow' && own ? bowPic(p.bow) : id, z); flushE(); }
 }
@@ -933,14 +968,15 @@ function playerInWorld(p) {
   drawChase(M, p, { hy: clamp(wrapA(p.yaw - yaw), -1.1, 1.1), hp: clamp(p.pitch, -1.3, 1.3), lx: 0 }); ER = 0;
 }
 // live character in the inventory: head, body and eyes follow the mouse
+let figure = null;   // { canvas, skin }: a skin being tried on
 function doll(dt) {
-  const c2 = $('charCv3'), b = c2 && c2.getBoundingClientRect(); if (!b || !b.width || !E0) return;   // only the inventory shows you
+  const c2 = figure ? figure.canvas : $('charCv3'), b = c2 && c2.getBoundingClientRect(); if (!b || !b.width || !E0) return;   // only the inventory shows you
   const w = Math.min(cv.width, Math.round(b.width * 3)), h = Math.min(cv.height, Math.round(w * b.height / b.width)), W2 = Math.round(b.width * 2), H2 = Math.round(b.height * 2); if (c2.width !== W2 || c2.height !== H2) { c2.width = W2; c2.height = H2; }
   const dx = mouse.x - (b.left + b.width / 2), dy = mouse.y - (b.top + b.height * .24), k = Math.min(1, dt * 14); dollY = lerp(dollY, Math.atan(dx / 130), k); dollP = lerp(dollP, -Math.atan(dy / 150), k);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); gl.clearColor(.012, .014, .022, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
   bindT(1, texI); bindT(2, texS); bindT(0, texA, gl.TEXTURE_2D_ARRAY); const keep = E0, p = G.player, base = mMul(mT(0, 0, -4.75), mMul(mX(.09), mT(0, -.94, 0))); ES = 255; EB = 0; ER = p.hurtT > 0 ? .45 : 0;
   E0 = Object.assign({}, keep, { vp: persp(.5, w / h, .1, 20), sun: [0, 1, 0], lit: norm3([.45, .55, .8]), litC: [1.5, 1.42, 1.3], amb: [.62, .66, .78], held: [0, 0, 0], glow: [0, 0, 0], fog: [900, 1000, 0, 0], deep: 0, expo: 1.05, out: 1, shOn: 0 });
-  drawChase(mMul(base, mY(Math.PI + dollY * .32)), p, { doll: true, hy: dollY * .4, hp: dollP * .4, lx: -clamp(dollY * 1.2, -1, 1) || .001 }); ER = 0; E0 = keep;
+  drawChase(mMul(base, mY(Math.PI + dollY * .32)), p, { doll: true, skin: figure ? figure.skin : mySkin, hy: dollY * .4, hp: dollP * .4, lx: -clamp(dollY * 1.2, -1, 1) || .001 }); ER = 0; E0 = keep;
   gl.disable(gl.SCISSOR_TEST); const x = c2.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, cv.height - h, w, h, 0, 0, W2, H2);
 }
 
@@ -974,14 +1010,14 @@ function resize() { const d = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5
 let fovK = 1, bobS = 0, viewNow = null, wantShot = null;
 // draw between two ticks: everything is moved to its in-between place, drawn, and put back
 function render3(dt, al = 1) {
-  T3 += dt; DT = dt; if (Q < 0) applyGfx(); perf(dt); const p = G.player, back = []; if (STATE === 'paused' || STATE === 'loading') al = 1;
+  T3 += dt; DT = dt; if (Q < 0) applyGfx(); perf(dt); const p = G.player, back = []; if ((STATE === 'paused' && !SHARE.role) || STATE === 'loading') al = 1;
   const slide = o => { if (o.ox === undefined || Math.abs(o.ox - o.x) + Math.abs(o.oy - o.y) + Math.abs(o.oz - o.z) > 4) return; back.push([o, o.x, o.y, o.z]); o.x = lerp(o.ox, o.x, al); o.y = lerp(o.oy, o.y, al); o.z = lerp(o.oz, o.z, al); };
   slide(p); const pa = p.anim, pb0 = p.bob; if (p.oanim !== undefined) { p.anim = lerp(p.oanim, pa, al); p.bob = lerp(p.obob, pb0, al); }
   const my = []; for (const m of G.mobs) { slide(m); if (m.oyaw !== undefined) { my.push([m, m.yaw, m.anim]); m.yaw = turn(m.oyaw, m.yaw, al); m.anim = lerp(m.oanim, m.anim, al); } } for (const b of G.boats) { slide(b); my.push([b, b.yaw, 0]); b.yaw = turn(b.oyaw, b.yaw, al); } G.drops.forEach(slide); G.proj.forEach(slide); G.parts.forEach(slide);
   try { drawAll(dt); } finally { for (const [o, x, y, z] of back) { o.x = x; o.y = y; o.z = z; } for (const [m, y, a] of my) { m.yaw = y; m.anim = a; } p.anim = pa; p.bob = pb0; }
 }
 function drawAll(dt) {
-  PLAYERS3.pose(G.player, STATE === 'paused' ? 0 : dt); PLAYERS3.frame(dt); resize(); stream(STATE === 'loading' ? 26 : STATE === 'paused' || G.isTitle ? 4 : 5); if (invOpen) doll(dt);
+  PLAYERS3.pose(G.player, STATE === 'paused' && !SHARE.role ? 0 : dt); PLAYERS3.frame(dt); resize(); stream(STATE === 'loading' ? 26 : STATE === 'paused' || G.isTitle ? 4 : 5); if (invOpen || figure) doll(dt);
   const p = G.player, look3 = G.isTitle; let ey = eye(p); p.eyeS = p.eyeS === undefined || Math.abs(p.eyeS - ey) > 1.2 ? ey : lerp(p.eyeS, ey, Math.min(1, dt * 16)); ey = p.eyeS;
   bobS = lerp(bobS, p.onGround && !third && OPT.bob ? clamp(Math.hypot(p.vx, p.vz) / 6, 0, 1) : 0, Math.min(1, dt * 9)); const bobA = bobS; let yaw = p.yaw, pit = p.pitch, roll = Math.cos(p.bob * 1.5) * .0045 * bobA;
   if (!p.alive) { const k = ease(p.deathT / .9); roll = k * .75; ey -= k * 1.1; } if (p.hurtT > 0) roll += Math.sin(p.hurtT / .3 * Math.PI) * .07; if (G.shake > 0) { yaw += Math.sin(T3 * 61) * G.shake * .03; pit += Math.cos(T3 * 53) * G.shake * .03; }
@@ -1065,7 +1101,7 @@ function shadow(x, y, z, r) { let k = 0, Y = F(y + .05); while (k < 5 && !S3[get
 // a chest being looked into lifts its lid
 let lid = null;
 function lid3(dt) {
-  if (!inShadow) { const want = invOpen && chestKey; if (want && (!lid || lid.k !== chestKey)) { if (lid) lidDone(); const [x, y, z] = chestKey.split(',').map(Number); if (isChest(get(x, y, z))) { lid = { k: chestKey, x, y, z, t: 0, d: DIRN[get(x, y, z)] }; const c = chunkAt(x, z); c.skip = (y + 1) * PL + ((z & 15) + 1) * PS + (x & 15) + 1; c.dirty = c.urgent = true; } } if (lid) { lid.t = clamp(lid.t + (want === lid.k ? dt * 3.4 : -dt * 4), 0, 1); if (!lid.t && want !== lid.k) { sfx('thunk'); lidDone(); } } }
+  if (!inShadow) { const want = (invOpen && chestKey) || SHARE.lid; if (want && (!lid || lid.k !== want)) { if (lid) lidDone(); const [x, y, z] = want.split(',').map(Number); if (isChest(get(x, y, z))) { lid = { k: want, x, y, z, t: 0, d: DIRN[get(x, y, z)] }; const c = chunkAt(x, z); c.skip = (y + 1) * PL + ((z & 15) + 1) * PS + (x & 15) + 1; c.dirty = c.urgent = true; } } if (lid) { lid.t = clamp(lid.t + (want === lid.k ? dt * 3.4 : -dt * 4), 0, 1); if (!lid.t && want !== lid.k) { sfx('thunk'); lidDone(); } } }
   if (!lid) return; const X = lid.x - camX, Y = lid.y - camY, Z = lid.z - camZ, a = 1 - Math.pow(1 - lid.t, 3), s = getL(lid.x, lid.y + 1, lid.z, 1) * 17, b = getL(lid.x, lid.y + 1, lid.z, 0) * 17, f = FACE[T.CHEST], h = .547;
   const B = mMul(mT(X + .5, Y, Z + .5), mY(-lid.d * Math.PI / 2)); box(wDy, -.4375, 0, -.4375, .4375, h, .4375, f, s, b, { v0: 0, v1: 10, M: B }); box(wDy, 0, 0, 0, .875, .328, .875, f, s, b, { v0: 10, v1: 16, M: mMul(B, mMul(mT(-.4375, h, -.4375), mX(-a * 1.35))) });
 }
@@ -1073,6 +1109,7 @@ function lidDone() { const c = W && chunkAt(lid.x, lid.z); if (c) { c.skip = -1;
 // what a block looks like to the touch, for the outline
 function shapeOf(id, x, y, z) { const P = PART[id] && (BASE[id] === T.GATE ? [turnBox([0, 5, OPEN[id] ? 7 : 7, 16, 16, OPEN[id] ? 15 : 9], DIRN[id])] : boxesAt(id, x, y, z, true)); if (P && P.length) return [0, 1, 2, 3, 4, 5].map(i => (i < 3 ? Math.min : Math.max)(...P.map(b => b[i])) / 16); return id === T.TORCH ? [.38, 0, .38, .62, .66, .62] : CROSS.has(id) ? [.14, 0, .14, .86, id === T.TALLGRASS || id === T.WHEAT ? .92 : .68, .86] : [0, 0, 0, 1, 1, 1]; }
 function overlays(p, title) {
+  if (!title) for (const o of PLAYERS3.list) { const c = o.crack; if (!c || !o.seen) continue; const id = get(c[0], c[1], c[2]); if (!id) continue; const X = c[0] - camX, Y = c[1] - camY, Z = c[2] - camZ, b = shapeOf(id, c[0], c[1], c[2]), e = .0025, k = L['crack' + clamp(c[3] | 0, 0, 9)]; box(wDy, X + b[0] - e, Y + b[1] - e, Z + b[2] - e, X + b[3] + e, Y + b[4] + e, Z + b[5] + e, [k, k, k, k], 255, 200, {}); gl.depthMask(false); flushC(wDy, .02); gl.depthMask(true); }
   if (title || !aim || !p.alive || STATE !== 'playing' || invOpen) return; const X = aim.x - camX, Y = aim.y - camY, Z = aim.z - camZ, b = shapeOf(aim.id, aim.x, aim.y, aim.z), e = .0025, D = Math.hypot(X + .5, Y + .5, Z + .5), t = .0035 + D * .0011, M = mT(X, Y, Z), lo = [b[0] - e, b[1] - e, b[2] - e], hi = [b[3] + e, b[4] + e, b[5] + e];
   if (p.mine.p > 0 && p.mine.x === aim.x && p.mine.y === aim.y && p.mine.z === aim.z) { const k = L['crack' + Math.min(9, p.mine.p * 10 | 0)]; box(wDy, X + lo[0], Y + lo[1], Z + lo[2], X + hi[0], Y + hi[1], Z + hi[2], [k, k, k, k], 255, 200, {}); gl.depthMask(false); flushC(wDy, .02); gl.depthMask(true); }
   if (aimM) return; ES = 0; EB = 0; EK = 255; EG = 0; ev = 0;
@@ -1121,7 +1158,7 @@ function hand3d(p, dt, asp, E, R, U, d) {
   flushC(wHd); flushE();
   if (!cur) { // shoulder off screen at the lower right, fist towards the middle; roll shows the top and inner side
     const dir = norm3([-.50, .62, -.60]), Y = dir.map(v => -v), Xa = norm3(cross3(Y, [.30, .55, .78])), Za = cross3(Xa, Y), u = .054, fist = [-.09, .06, .02], o = fist.map((v, i) => v - dir[i] * 10 * u);
-    sbox(mMul(base, [Xa[0], Y[0], Za[0], o[0], Xa[1], Y[1], Za[1], o[1], Xa[2], Y[2], Za[2], o[2]]), 'arm', -2, -10, -2, 2, 2, 2, 0, WHITE, u); flushE(2); }
+    sbox(mMul(base, [Xa[0], Y[0], Za[0], o[0], Xa[1], Y[1], Za[1], o[1], Xa[2], Y[2], Za[2], o[2]]), mySkin ? 'k_armR' + (mySkin.slim ? 's' : '') : 'arm', -2, -10, -2, mySkin && mySkin.slim ? 1 : 2, 2, 2, 0, WHITE, u); if (mySkin) { sbox(mMul(base, [Xa[0], Y[0], Za[0], o[0], Xa[1], Y[1], Za[1], o[1], Xa[2], Y[2], Za[2], o[2]]), 'k_sleeveR' + (mySkin.slim ? 's' : ''), -2, -10, -2, mySkin.slim ? 1 : 2, 2, 2, .25, WHITE, u); bindT(9, mySkin.tex); flushE(9); } else flushE(2); }
   ER = 0; E0 = keep;
 }
 
@@ -1153,7 +1190,7 @@ addEventListener('mousemove', e => { if (G && G.is3D && STATE === 'playing' && !
 function prime(r) { const p = G.player, cx = F(p.x) >> 4, cz = F(p.z) >> 4; for (const [a, b, d] of RING) if (d <= r + 1.5) ensure(cx + a, cz + b); for (const [a, b, d] of RING) if (d <= r) { const c = W.chunks.get(ck(cx + a, cz + b)); if (c.dirty && ready(c)) meshChunk(c); } }
 function stop() { if (W) { for (const c of W.chunks.values()) freeChunk(c); W = null; lcx = 1e9; } lid = null; cv.style.display = 'none'; unlock(); }
 function newWorld(seed, data, gen = 2) {
-  stop(); PLAYERS3.clear(); spot = null; W = { seed, gen, structs: new Map(), seen: new Set(data && data.seen), guests: [], chunks: new Map(), edits: data ? data.edits : new Map(), chests: data ? data.chests : new Map(), furn: (data && data.furn) || new Map(), crops: (data && data.crops) || new Map(), towers: new Map(), beacon: { x: 0, y: 0, z: 0 }, spawn: null, villages: [], kind: '3d', biome: [], w: 1 }; STRUCT3.bind(W, column);
+  stop(); spot = null; W = { folk: (data && data.folk) || new Map(), seed, gen, structs: new Map(), seen: new Set(data && data.seen), guests: [], chunks: new Map(), edits: data ? data.edits : new Map(), chests: data ? data.chests : new Map(), furn: (data && data.furn) || new Map(), crops: (data && data.crops) || new Map(), towers: new Map(), beacon: { x: 0, y: 0, z: 0 }, spawn: null, villages: [], kind: '3d', biome: [], w: 1 }; STRUCT3.bind(W, column);
   let bx = 8, bz = 8; for (let i = 0; i < 4000; i++) { const a = i * 2.4, r = Math.sqrt(i) * 9, x = Math.round(8 + Math.cos(a) * r), z = Math.round(8 + Math.sin(a) * r), c = column(x, z), h = c.h, b = c.b; if (h > SEA + 2 && h < 48 && (b === B_PLAINS || b === B_FOREST || b === B_BLOSSOM) && Math.abs(column(x + 8, z).h - h) < 3 && Math.abs(column(x - 5, z + 5).h - h) < 4) { bx = x; bz = z; break; } }
   W.beacon = { x: bx, z: bz, y: column(bx, bz).h }; const sz = bz + 9; W.home = W.spawn = { x: bx + .5, y: column(bx, sz).h + 1.05, z: sz + .5 }; if (data && data.spawn) W.spawn = data.spawn;
   G = { is3D: true, creative: false, seed, world: W, dim: 'd3', mobs: [], drops: [], proj: [], parts: [], boats: [], clouds: [], toasts: [], flow: [], flowT: 0, crystals: null, dragon: null, time: .09, dayCount: 1, daylight: 1, isNight: false, run: 0, toEnd: null, bossRun: 0, bossDone: null, shake: 0, spawnT: .5, stats: { kills: 0, mined: 0, crafted: 0, placed: 0 }, tut: {}, eyesPlaced: 0, shards: 0, party: 0, lastNightToast: -1, hurtFlash: 0, goals: {} };
@@ -1175,7 +1212,7 @@ function titleTick(dt) { const p = G.player; snap(); p.yaw += dt * .028; G.time 
 function save() {
   const p = G.player, o = {}; for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'hp', 'food', 'inv', 'arm', 'sel', 'fly', 'air']) o[k] = p[k];
   if (!p.alive) Object.assign(o, W.spawn, { hp: 20, food: 20, air: 10, fly: false });
-  return { edits: W.edits, chests: W.chests, furn: W.furn, crops: W.crops, boats: G.boats.map(b => [b.x, b.y, b.z, b.yaw]), spawn: W.spawn, seen: [...W.seen], goals: G.goals, time: G.time, dayCount: G.dayCount, run: G.run, stats: G.stats, tut: G.tut, shards: G.shards, player: o, loose: p.alive ? GUI3.loose() : [], mobs: G.mobs.filter(m => !m.d.hostile && !m.dead && !m.dying).map(m => [m.type, m.x, m.y, m.z, m.hp, m.hx, m.hz]), drops: G.drops.filter(d => !d.dead).map(d => [d.x, d.y, d.z, d.slot]) };
+  return { folk: W.folk, edits: W.edits, chests: W.chests, furn: W.furn, crops: W.crops, boats: G.boats.map(b => [b.x, b.y, b.z, b.yaw]), spawn: W.spawn, seen: [...W.seen], goals: G.goals, time: G.time, dayCount: G.dayCount, run: G.run, stats: G.stats, tut: G.tut, shards: G.shards, player: o, loose: p.alive ? GUI3.loose() : [], mobs: G.mobs.filter(m => !m.d.hostile && !m.dead && !m.dying).map(m => [m.type, m.x, m.y, m.z, m.hp, m.hx, m.hz]), drops: G.drops.filter(d => !d.dead).map(d => [d.x, d.y, d.z, d.slot]) };
 }
 function key(code) {
   const p = G.player;
@@ -1200,8 +1237,10 @@ const command = { set(x, y, z, id) { if (!chunkAt(x, z) || y < 1 || y >= H) retu
 // phones take the graphics chip away when they need it, for example after switching apps
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); graphicsLost(); });
 return {
+  makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; },
+  net: { get, setB, ensure, chunkAt, mob, drop, hurtMob, hitBoat, newBoat, breakFor, clearB, settle, crumbs, matOf, puff, boomFx, shardFx, morning, nearMe, isChest, isFurn, isDoor, ck, M3, BASE, get W() { return W; } },
   tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,
-  shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, setFrom(x, y, z, id) { if (id === 0 || (BLOCK[id] && !BLOCK[id].unb)) setB(x, y, z, id); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
+  shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, hurt: hurt3, looted: (x, z) => towersNear(x, z, 3).filter(t => W.chests.has(t.key) && !(W.chests.get(t.key) || []).some(s => s && s.id === I.SHARD)).map(t => t.key), get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
   get rd() { return RD; }, set rd(v) { RD = OPT.rd = clamp(v, 3, 12); saveOpt(); }, get chunks() { return W ? W.chunks.size : 0; },
   dbg: { bench() { const t = performance.now(); for (let i = 0; i < 6; i++) genChunk(400 + i, 9); const g = (performance.now() - t) / 6, u = performance.now(); let k = 0; for (const c of W.chunks.values()) if (ready(c) && k < 10) { meshChunk(c); k++; } return [+g.toFixed(1), +((performance.now() - u) / k).toFixed(1)]; }, get W() { return W; }, get, setB, getL, ray, chunkAt, column, towersNear, genChunk, hits, mob, M3, set tier(q) { OPT.gfx = ['fast', 'fancy', 'shaders'][q]; applyGfx(); }, HS, set third(v) { third = v; } }
 };

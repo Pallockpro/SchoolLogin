@@ -17,15 +17,62 @@
 <div id="titleScreen" class="overlay menu show">
   <h1 class="logo"><canvas id="logoCv" role="img" aria-label="Chase's Crafting"></canvas><span class="splash" id="splash">Now in 2D and 3D!</span></h1>
   <div class="col">
-    <button class="bt" id="btnStart">Play</button>
+    <button class="bt" id="btnStart">Singleplayer</button>
+    <button class="bt" id="btnMulti" hidden>Multiplayer</button>
     <div class="two"><button class="bt" id="btnHow">How to Play</button><button class="bt" id="btnSettings">Options</button></div>
   </div>
   <div class="best" id="bestTime"></div>
+  <button class="me" id="meChip" type="button" title="Change your skin" hidden><canvas width="8" height="8"></canvas><span></span></button>
   <div class="rotateTip">Tip: turn your phone sideways for the best view</div>
 </div>
 
+<div id="account" class="overlay menu">
+  <h2>Your account</h2>
+  <div class="field">
+    <form id="acForm" class="narrow">
+      <div class="tabs" id="acTabs"><button type="button" data-m="new" aria-pressed="true">Create Account</button><button type="button" data-m="old" aria-pressed="false">Log In</button></div>
+      <label class="lab" for="acName">Username</label><input class="tx" id="acName" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <label class="lab" for="acPass">Password</label><input class="tx" id="acPass" type="password" maxlength="64">
+      <div id="acRow2"><label class="lab" for="acPass2">Password again</label><input class="tx" id="acPass2" type="password" maxlength="64" autocomplete="new-password"></div>
+      <p class="warn" id="acNote" role="status"></p>
+      <p class="soft">Friends type your username to join your world. Use a password that you use nowhere else.</p>
+    </form>
+  </div>
+  <div class="foot one"><button class="bt" type="submit" form="acForm" id="acGo">Create Account</button></div>
+</div>
+
+<div id="skin" class="overlay menu">
+  <h2>Your skin</h2>
+  <div class="field"><div class="skinRow">
+    <canvas id="skinCv" aria-label="Preview of your skin"></canvas>
+    <div class="col">
+      <button class="bt" id="skinUp" type="button">Upload Minecraft Skin...</button><input type="file" id="skinFile" accept="image/png,.png" hidden>
+      <button class="bt" id="skinArms" type="button" hidden></button>
+      <button class="bt" id="skinOff" type="button" hidden>Back to Chase</button>
+      <p class="soft">Any Minecraft skin works: a PNG picture, 64x64 or the old 64x32.</p>
+      <p class="warn" id="skinNote" role="status"></p>
+    </div>
+  </div></div>
+  <div class="foot one"><button class="bt" id="skinDone" type="button">Done</button></div>
+</div>
+
+<div id="multi" class="overlay menu">
+  <h2>Multiplayer</h2>
+  <div class="field">
+    <form id="mForm" class="mjoin"><input class="tx" id="mWho" maxlength="16" placeholder="Username of a friend" aria-label="Username of a friend" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="bt" type="submit">Join</button></form>
+    <p class="warn" id="multiNote" role="status"></p>
+    <div class="wcols two2">
+      <div><h3 class="lab">Open worlds</h3><div id="mOpen"></div><p class="soft" id="mOnline"></p></div>
+      <div><h3 class="lab">Host one of your worlds</h3><div id="mMine"></div></div>
+    </div>
+  </div>
+  <div class="foot"><button class="bt" id="mBack" type="button">Back</button><button class="bt" id="mOut" type="button">Log Out (<span id="mName"></span>)</button></div>
+</div>
+
+<div id="netWait" class="overlay"><div class="pan card"><p id="netWhy"></p><button class="bt" id="netQuit" type="button">Leave</button></div></div>
+
 <div id="worlds" class="overlay menu">
-  <h2>Play</h2>
+  <h2>Singleplayer</h2>
   <div class="field wcols" id="worldPanel">
     <form id="newWorld" autocomplete="off">
       <label class="lab" for="nwName">World name</label>
@@ -65,6 +112,8 @@
     <button class="bt touchBt" id="oTap" type="button"></button>
     <label class="sl touchBt"><input type="range" id="setBtn" min="80" max="140" step="5"><span id="outBtn"></span></label>
     <button class="bt" id="oFull" type="button"></button>
+    <button class="bt" id="oTut" type="button"></button>
+    <button class="bt" id="oSkin" type="button">Change Skin...</button>
     <button class="bt" id="oKeys" type="button">Key Binds...</button>
     <button class="bt" id="btnSound" type="button">Sound: On</button>
     <p class="note" id="gfxNote"></p>
@@ -165,9 +214,11 @@
     <button class="bt" id="btnResume">Back to Game</button>
     <div class="two"><button class="bt" id="btnGoals">Goals</button><button class="bt" id="btnPauseHow">How to Play</button></div>
     <button class="bt" id="btnPauseSet">Options</button>
+    <button class="bt" id="btnShare" hidden></button>
     <button class="bt" id="btnQuit">Save and Quit to Title</button>
   </div>
   <p class="world"><b id="pauseName"></b><span id="pauseInfo"></span></p>
+  <p class="warn" id="pauseNet" role="status"></p><div class="col" id="pausePeople"></div>
 </div>
 
 <div id="loading" class="overlay">
@@ -184,6 +235,7 @@
   <p>Get tools, get strong, find the shards, and <b>light the beacon again</b>.</p>
   <p class="soft">Your next step is always in the top left corner.</p>
   <button class="bt" id="btnIntro">Let's go!</button>
+  <button class="bt" id="btnSkip">Skip the tutorial</button>
 </div></div>
 
 <div id="finale" class="overlay menu"><div class="pan card">
@@ -198,6 +250,7 @@
   <h3>Goals</h3><button class="x" id="goalsX" type="button" aria-label="Close">✕</button>
   <div class="gback" id="goalRows"></div>
   <div class="ginfo" id="goalInfo"><b id="goalT"></b><i id="goalS"></i><p id="goalD"></p></div>
+  <button class="bt" id="goalsSkip" type="button" hidden>Skip the tutorial</button>
   <p class="gfree">Creative worlds have no goals. Build whatever you like!</p>
 </div></div>
 
@@ -293,6 +346,7 @@
 <script src="js/shaders3d.js"></script>
 <script src="js/structures3d.js"></script>
 <script src="js/players3d.js"></script>
+<script src="js/share3d.js"></script>
 <script src="js/engine3d.js"></script>
 <script src="js/goals3d.js"></script>
 <script src="js/voice3d.js"></script>
@@ -301,6 +355,7 @@
 <script src="js/main.js"></script>
 <script src="js/touch.js"></script>
 <script src="js/touchinv.js"></script>
+<script src="js/net3d.js"></script>
 <script src="js/boot.js"></script>
 </body>
 </html>

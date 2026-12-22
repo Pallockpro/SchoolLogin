@@ -6,3 +6,4 @@ if (!GAME3D) makeTitle();
 enterTitle(); openStore(); applyButtons(); resumeWorld();
 if (document.fonts) document.fonts.load('16px ChasePixel');
 requestAnimationFrame(frame);
+NET.start();

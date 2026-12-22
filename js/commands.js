@@ -14,6 +14,7 @@ const need = (v, msg) => { if (v === undefined || v === null || v === '' || Numb
 const coord = (t, cur) => { need(t, 'Missing a coordinate.'); const v = t[0] === '~' ? cur + (+t.slice(1) || 0) : +t; if (!Number.isFinite(v)) throw new CmdError(`“${t}” is not a coordinate.`); return clamp(v, -1e6, 1e6); };
 const setMode = c => { G.creative = c; if (CUR) CUR.mode = c ? 'creative' : 'survival'; const p = G.player; if (!c) { p.fly = false; p.noFall = true; } if (cursorSlot) cursorSlot = null; };
 const COMMANDS = {
+  kick: { use: '<player>', d: 'Remove a player from your world', args: () => [[...PLAYERS3.list].map(o => o.name)], run([n]) { const o = [...PLAYERS3.list].find(q => q.name.toLowerCase() === String(n || '').toLowerCase()); if (SHARE.role !== 'host' || !o) throw new CmdError('There is no player with that name here.'); NET.post({ t: 'kick', id: o.id }); return `Removed ${o.name}.`; } },
   help: { use: '[command]', d: 'List the commands', args: () => [Object.keys(COMMANDS)], run([c]) { if (c && COMMANDS[c]) return [`/${c} ${COMMANDS[c].use}`, COMMANDS[c].d]; return Object.entries(COMMANDS).map(([k, v]) => `/${k} ${v.use} — ${v.d}`); } },
   gamemode: { use: '<survival|creative>', d: 'Switch game mode', args: () => [['survival', 'creative']], run([m]) { m = (m || '').toLowerCase(); const c = /^(c|creative|1)$/.test(m) ? true : /^(s|survival|0)$/.test(m) ? false : null; if (c === null) throw new CmdError('Use /gamemode survival or /gamemode creative.'); setMode(c); return c ? 'You are now in creative mode. Double-tap jump to fly.' : 'You are now in survival mode.'; } },
   give: { use: '<item> [amount]', d: 'Get any item', args: () => [ITEM_NAMES()], run(a) { a = a.filter(t => t[0] !== '@' && t !== 'me'); let n = 1; if (a.length > 1 && /^\d+$/.test(a[a.length - 1])) n = clamp(+a.pop(), 1, 999); const it = findItem(a.join('_')); if (!it) throw new CmdError(a.length ? `There is no item called “${a.join(' ')}”.` : 'Which item? Try /give diamond 5.'); let left = n; while (left > 0) { const k = Math.min(left, it.stack), r = addToSlots(G.player.inv, it.id, k, INV_ORDER); left -= k; if (r) { left += r; break; } } const got = n - left; if (!got) throw new CmdError('Your inventory is full.'); sfx('pickup'); return `Gave you ${got} × ${it.n}.`; } },
@@ -32,8 +33,9 @@ COMMANDS.gm = Object.assign({}, COMMANDS.gamemode); Object.defineProperty(COMMAN
 function say(text, kind = '') { const el = document.createElement('div'); el.className = 'line ' + kind; el.textContent = text; const log = $('chatLog'); log.append(el); while (log.children.length > 60) log.firstChild.remove(); log.scrollTop = 1e6; setTimeout(() => el.classList.add('old'), 9000); }
 function runChat(raw) {
   const t = raw.trim(); if (!t) return; if (chatHist[chatHist.length - 1] !== t) chatHist.push(t);
-  if (t[0] !== '/') { say('You: ' + t); return; }
+  if (t[0] !== '/') { if (SHARE.role) NET.post({ t: 'say', text: t }); else say('You: ' + t); return; }
   const [name, ...a] = t.slice(1).split(/\s+/), c = COMMANDS[name.toLowerCase()];
+  if (c && SHARE.role === 'guest' && name.toLowerCase() !== 'help') { say('Only the host can use commands in this world.', 'bad'); return; }
   if (!c) { say(`Unknown command “/${name}”. Type /help for the list.`, 'bad'); return; }
   try { const r = c.run(a); for (const l of [].concat(r)) say(l, 'ok'); if (invOpen) renderInventory(); } catch (e) { if (!(e instanceof CmdError)) console.error(e); say(e instanceof CmdError ? e.message : 'That command did not work.', 'bad'); }
 }

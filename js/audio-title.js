@@ -23,7 +23,7 @@ function tone(freq, dur, type = 'sine', vol = .2, slide = 0, delay = 0, dest) {
   const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t + dur);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(.02, dur * .2)); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(g); g.connect(dest || sfxBus); o.start(t); o.stop(t + dur + .05);
+  o.connect(g); g.connect(dest || sfxOut || sfxBus); o.start(t); o.stop(t + dur + .05);
 }
 let NOISEBUF = null;
 function noise(dur, vol = .2, freq = 1000, type = 'lowpass', delay = 0, slideTo = 0, q = 1) {
@@ -31,10 +31,13 @@ function noise(dur, vol = .2, freq = 1000, type = 'lowpass', delay = 0, slideTo 
   const t = AC.currentTime + delay, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
   s.buffer = NOISEBUF; f.type = type; f.frequency.setValueAtTime(freq, t); if (slideTo) f.frequency.exponentialRampToValueAtTime(slideTo, t + dur); f.Q.value = q;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t, Math.random() * 1.5); s.stop(t + dur + .05);
+  s.connect(f); f.connect(g); g.connect(sfxOut || sfxBus); s.start(t, Math.random() * 1.5); s.stop(t + dur + .05);
 }
+let sfxOut = null;   // set while a faraway sound is made
+// a sound d blocks away
+function sfxAt(d, name, arg) { if (!AC || muted || d > 28) return; if (d < 3) { sfx(name, arg); return; } sfxOut = AC.createGain(); sfxOut.gain.value = Math.pow(1 - d / 28, 1.6); sfxOut.connect(sfxBus); try { sfx(name, arg); } finally { sfxOut = null; } }
 // one short burst of filtered noise with a soft attack, used to build footsteps and block sounds
-function grain(delay, dur, vol, freq, type = 'bandpass', q = 1, attack = .004) { if (!NOISEBUF) noise(.01, .0001); const t = AC.currentTime + delay, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = NOISEBUF; s.playbackRate.value = .85 + Math.random() * .3; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t, Math.random() * 1.5); s.stop(t + dur + .02); }
+function grain(delay, dur, vol, freq, type = 'bandpass', q = 1, attack = .004) { if (!NOISEBUF) noise(.01, .0001); const t = AC.currentTime + delay, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = NOISEBUF; s.playbackRate.value = .85 + Math.random() * .3; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f); f.connect(g); g.connect(sfxOut || sfxBus); s.start(t, Math.random() * 1.5); s.stop(t + dur + .02); }
 // what each kind of block sounds like when you walk on it, hit it, break it or put it down. v is loudness, p pitch
 const MATS = {
   grass(v, p) { for (let i = 0; i < 3; i++) grain(i * .022 + Math.random() * .012, .07, v * .55, 2600 * p + Math.random() * 1400, 'bandpass', .8, .012); grain(0, .06, v * .5, 420 * p, 'lowpass'); },
@@ -54,7 +57,7 @@ const MATS = {
 function matSfx(name, mat) {
   const m = MATS[mat] || MATS.stone, p = .92 + Math.random() * .16;
   if (name === 'step') m(.075, p); else if (name === 'land') { m(.15, p * .85); grain(0, .1, .12, 180, 'lowpass', 1, .003); } else if (name === 'dig') m(.13, p * .9); else if (name === 'place') { m(.21, p * .92); grain(.004, .05, .12, 260, 'lowpass'); }
-  else if (name === 'break') { m(.27, p * .86); setTimeout(() => { if (AC && !muted) m(.16, p * 1.05); }, 46); setTimeout(() => { if (AC && !muted) m(.09, p * 1.2); }, 95); if (mat === 'glass') for (let i = 0; i < 5; i++) tone(1700 + Math.random() * 2600, .16, 'sine', .035, .8, i * .03); } else return false; return true;
+  else if (name === 'break') { const o = sfxOut, later = (v, q, t) => setTimeout(() => { if (!AC || muted) return; sfxOut = o; m(v, q); sfxOut = null; }, t); m(.27, p * .86); later(.16, p * 1.05, 46); later(.09, p * 1.2, 95); if (mat === 'glass') for (let i = 0; i < 5; i++) tone(1700 + Math.random() * 2600, .16, 'sine', .035, .8, i * .03); } else return false; return true;
 }
 function sfx(name, arg) {
   if (!AC || muted) return;
@@ -159,7 +162,7 @@ function updateTitle(dt) {
 // ---------------------------------------------------------------------
 //  Screens
 // ---------------------------------------------------------------------
-function hideAll() { for (const id of ['titleScreen', 'worlds', 'settings', 'howTo', 'pause', 'gameOver', 'victory', 'goals3', 'intro', 'finale', 'binds']) $(id).classList.remove('show'); }
+function hideAll() { for (const id of ['account', 'skin', 'multi', 'titleScreen', 'worlds', 'settings', 'howTo', 'pause', 'gameOver', 'victory', 'goals3', 'intro', 'finale', 'binds']) $(id).classList.remove('show'); }
 function loadBest() { try { return JSON.parse(localStorage.getItem('chasesCrafting.best') || 'null'); } catch (e) { return null; } }
 function saveBest(b) { try { localStorage.setItem('chasesCrafting.best', JSON.stringify(b)); } catch (e) { } }
 const CAUSES = { 'a Creeper': 'Blown up by a Creeper', 'a long fall': 'Fell from a high place', 'the Void': 'Fell into the void', 'starvation': 'Starved to death', 'a Cactus': 'Poked to death by a cactus', 'the deep water': 'Ran out of air underwater', 'a Boomcap': 'Blown up by a Boomcap', 'your own command': 'Typed /kill', 'Dragon breath': 'Engulfed by dragon breath', 'an exploding crystal': 'Caught in a crystal explosion' };

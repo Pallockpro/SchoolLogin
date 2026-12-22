@@ -85,6 +85,7 @@ function newGame(seed, data) {
   chunks.reset(world, VIEW.P);
   G.cam = { x: G.player.cx - VIEW.tw / 2, y: G.player.cy - VIEW.th / 2 };
   STATE = 'playing';
+  if (!data && GOALS3.skipWanted()) G.tut = { wood: 1, planks: 1, table: 1, pick: 1, stone: 1, iron: 1, dia: 1, tablePlaced: 1 };
   if (!data) setTimeout(() => { if (G && !G.isTitle && !G.is3D && !G.tut.wood) toast(TOUCH ? 'Touch and hold a tree trunk to collect wood' : 'Hold Left Click on a tree to collect wood', '#9df07a', 6); }, 900);
 }
 
@@ -489,7 +490,7 @@ function openInventory(ck) {
   }
 }
 function closeInventory(silent) {
-  if (!invOpen) return; TINV.reset();
+  if (!invOpen) return; TINV.reset(); SHARE.closed();
   invOpen = false; elInv.classList.remove('show'); if (GAME3D) GUI3.close(); elTip.style.display = 'none';
   if (cursorSlot && G && G.player && G.is3D) { const left = stow(G.player.inv, cursorSlot, INV_ORDER); if (left > 0) GAME3D.throwItem(Object.assign({}, cursorSlot, { n: left })); cursorSlot = null; }
   if (cursorSlot && G) { const left = stow(G.player.inv, cursorSlot, INV_ORDER); if (left > 0) G.drops.push(new Drop(G.player.cx, G.player.y + .5, Object.assign({}, cursorSlot, { n: left }), G.player.face * 3, -3)); cursorSlot = null; }

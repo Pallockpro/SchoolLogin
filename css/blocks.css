@@ -160,6 +160,15 @@ body.slim .iwrap.hasbook+.tbar{display:none!important}body.touch .x::after{conte
 body.touch #chat{bottom:auto;top:calc(60*var(--k))}body.touch #chat.open{top:calc(4*var(--k));bottom:auto}body.touch #chatSug{bottom:auto;top:100%}body.touch #subs{bottom:auto;top:calc(48*var(--k))}
 body.mode3d .tbtn{border-radius:0;border:0;background:rgba(40,42,48,.55);box-shadow:inset 0 0 0 2px rgba(0,0,0,.7),inset 4px 4px 0 rgba(255,255,255,.2)}
 
+/* ---------- multiplayer ---------- */
+h3.lab{font-size:inherit}.warn{color:#ff9c8a;min-height:1.4em;text-align:center}.soft{color:#a9a9a9}.card .soft{color:#5b5b5b}
+.narrow{width:min(100%,calc(200*var(--k)));margin:0 auto;display:flex;flex-direction:column;gap:calc(4*var(--k))}#acRow2{display:flex;flex-direction:column}
+#acRow2[hidden]{display:none}.me{display:inline-flex;align-items:center;gap:calc(4*var(--k));font:var(--fs)/1 var(--px);color:#fff;background:rgba(0,0,0,.45);border:0;box-shadow:0 0 0 var(--k) rgba(255,255,255,.25);padding:calc(3*var(--k)) calc(6*var(--k));cursor:pointer;text-shadow:var(--k) var(--k) 0 #222}.me[hidden]{display:none}.me:hover{background:rgba(70,90,160,.6)}.me canvas{width:calc(12*var(--k));height:calc(12*var(--k));image-rendering:pixelated}
+.skinRow{display:flex;gap:calc(14*var(--k));justify-content:center;align-items:center;flex-wrap:wrap}.skinRow .col{width:min(90vw,calc(180*var(--k)))}#skinCv{width:calc(96*var(--k));height:calc(138*var(--k));background:#05060a;box-shadow:0 0 0 var(--k) #555;touch-action:none}
+.mjoin{display:flex;gap:calc(5*var(--k));width:min(94%,calc(300*var(--k)));margin:0 auto}.mjoin .tx{flex:1;min-width:0}.mjoin .bt{width:calc(70*var(--k));flex:none}
+.mrow{display:flex;align-items:center;gap:calc(5*var(--k));background:rgba(0,0,0,.45);padding:calc(4*var(--k)) calc(5*var(--k));margin-bottom:calc(3*var(--k));text-align:left}.mrow>div{flex:1;min-width:0;overflow:hidden}.mrow b,.mrow span{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mrow span{color:#a9a9a9}.mrow .bt{width:calc(58*var(--k));flex:none}
+#netWait{z-index:30;background:rgba(0,0,0,.55);font:var(--fs)/1.5 var(--px)}#chatLog .sys{color:#ffe27a}#pausePeople{gap:0;max-height:26vh;overflow:auto}#pausePeople:empty,#pauseNet:empty{display:none}
+
 /* ---------- small screens ---------- */
 @media (max-width:760px){.wcols.two2,.howGrid{grid-template-columns:minmax(0,1fr)}.wcols.two2{padding-inline:max(calc(8*var(--k)),calc(50vw - 110*var(--k)))}#myWorlds{order:-1}.opts{grid-template-columns:minmax(0,calc(200*var(--k)))}}
 @media (max-height:460px){.logo{margin-bottom:calc(10*var(--k))}.menu{gap:calc(3*var(--k))}.menu h2{margin:0}}
