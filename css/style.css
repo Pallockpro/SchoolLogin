@@ -136,7 +136,7 @@ body.touch img{-webkit-touch-callout:none;pointer-events:none}
 /* how much one move takes (inventory, touch) */
 .tbar{display:none}body.touch .tbar{display:flex;align-items:center;gap:6px}#tbar2 span{display:none}
 .tbar button{border:2px solid #2f3c5e;background:#182036;color:#c8d0e4;border-radius:10px;font:600 14px/1 var(--font);padding:9px 12px;cursor:pointer;touch-action:manipulation}.tbar button[aria-pressed=true]{background:#ffd24a;border-color:#ffd24a;color:#2a1c00}
-.slot.pick{outline:3px solid #ffd24a;outline-offset:1px;z-index:1}.slot.drop{background:rgba(255,255,255,.34)}body.touch .grid .slot,body.touch #inv3{touch-action:none}
+.slot.pick{outline:3px solid #ffd24a;outline-offset:1px;z-index:1}.slot.drop{background:rgba(255,255,255,.34)}body.touch .grid .slot{touch-action:pan-y}body.touch #inv3{touch-action:none}
 .rotateTip{display:none;margin-top:14px;font-size:14px;color:#ffe9a8;background:rgba(0,0,0,.35);padding:8px 14px;border-radius:12px}
 @media (orientation:portrait){body.touch .rotateTip{display:block}}
 .closeX{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:11px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.08);color:#fff;font-size:18px;cursor:pointer;font-family:var(--font)}

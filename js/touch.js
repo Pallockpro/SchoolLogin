@@ -12,7 +12,7 @@ function touchMode(on) { if (TOUCH === on) return; TOUCH = on; document.body.cla
 const enableTouch = () => touchMode(true);
 if (TOUCH) document.body.classList.add('touch');
 // laptops with a touch screen can switch at any time
-addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchMode(true); else if (e.pointerType === 'mouse' && TOUCH) touchMode(false); }, true);
+addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') touchMode(true); else if (TOUCH) touchMode(false); }, true);
 
 const HOLD_MS = 230, MOVED = 10;
 let worldTouch = null;                      // the finger that places and breaks
@@ -35,18 +35,18 @@ function tap3(x, y) {
 }
 canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 canvas.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch') return; initAudio(); if (chatOpen) { closeChat(); return; } const x = e.clientX, y = e.clientY, id = e.pointerId, now = performance.now();
+  if (e.pointerType === 'mouse') return; initAudio(); if (chatOpen) { closeChat(); return; } const x = e.clientX, y = e.clientY, id = e.pointerId, now = performance.now();
   tpts.set(id, { x, y }); if (STATE !== 'playing' || invOpen || !G.player) return; const d3 = !!G.is3D;
   if (!d3 && tpts.size >= 2) { cancelWorldTouch(); hotHold = null; pinch = { d0: tdist(), z0: ZOOM }; return; }
   const hb = hotbarHit(x, y); if (hb >= 0) { G.player.sel = hb; sfx('click'); hotHold = { id, i: hb, s: G.player.inv[hb], t0: now, x, y }; return; }
-  if (worldTouch) { if (!d3) return; if (worldTouch.moved && !worldTouch.mode) looks.set(worldTouch.id, { x: worldTouch.x, y: worldTouch.y }); else { taps.set(id, { x, y, t0: now, moved: false }); return; } }
+  if (worldTouch) { if (!d3) return; if (worldTouch.moved && !worldTouch.mode) looks.set(worldTouch.id, { x: worldTouch.x, y: worldTouch.y }); else { taps.set(id, { x, y, stamp: e.timeStamp, moved: false }); return; } }
   mouse.x = x; mouse.y = y; if (!d3) { mouse.wx = G.cam.x + x * VIEW.dpr / VIEW.P; mouse.wy = G.cam.y + y * VIEW.dpr / VIEW.P; }
-  const w = worldTouch = { id, t0: now, mode: null, sx: x, sy: y, x, y, moved: false, hit: false }, h = G.player.held;
+  const w = worldTouch = { id, t0: now, mode: null, sx: x, sy: y, x, y, moved: false, hit: false, stamp: e.timeStamp, frames: 0 }, h = G.player.held;
   if (h && ITEM[h.id].kind === 'bow' && !(d3 && GAME3D.aimMob() && GAME3D.aimMob().d.home)) { w.mode = 'bow'; mouse.r = true; mouse.rP = true; }
   else if (d3 && GAME3D.tapping) { GAME3D.pick(x, y); if (hostile(GAME3D.aimMob())) { w.hit = true; pulse('l'); } }   // monsters: do not wait for the finger to come up
 });
 canvas.addEventListener('pointermove', e => {
-  if (e.pointerType !== 'touch') return; const x = e.clientX, y = e.clientY, id = e.pointerId, w = worldTouch; if (tpts.has(id)) tpts.set(id, { x, y });
+  if (e.pointerType === 'mouse') return; const x = e.clientX, y = e.clientY, id = e.pointerId, w = worldTouch; if (tpts.has(id)) tpts.set(id, { x, y });
   if (pinch && tpts.size >= 2) { if (STATE === 'playing') setZoom(pinch.z0 * tdist() / pinch.d0); return; }
   if (hotHold && hotHold.id === id && Math.hypot(x - hotHold.x, y - hotHold.y) > 22) hotHold = null;
   const q = looks.get(id) || taps.get(id); if (q) { if (looks.has(id) || q.moved) GAME3D.look(x - q.x, y - q.y, .0062); else if (Math.hypot(x - q.x, y - q.y) > MOVED) q.moved = true; else return; q.x = x; q.y = y; return; }
@@ -55,18 +55,20 @@ canvas.addEventListener('pointermove', e => {
   w.x = mouse.x = x; w.y = mouse.y = y;
 });
 const worldTouchEnd = e => {
-  if (e.pointerType !== 'touch') return; const id = e.pointerId, off = e.type === 'pointercancel'; tpts.delete(id); looks.delete(id); if (hotHold && hotHold.id === id) hotHold = null;
+  if (e.pointerType === 'mouse') return; const id = e.pointerId, off = e.type === 'pointercancel'; tpts.delete(id); looks.delete(id); if (hotHold && hotHold.id === id) hotHold = null;
   if (pinch) { if (tpts.size < 2) pinch = null; return; }
-  const q = taps.get(id); if (q) { taps.delete(id); if (!off && !q.moved && STATE === 'playing' && performance.now() - q.t0 < 400) tap3(q.x, q.y); return; }
+  const q = taps.get(id); if (q) { taps.delete(id); if (!off && !q.moved && STATE === 'playing' && e.timeStamp - q.stamp < 400) tap3(q.x, q.y); return; }
   if (!worldTouch || id !== worldTouch.id) return; const w = worldTouch; worldTouch = null;
-  if (w.mode === 'bow') { mouse.r = false; if (off && G && G.player) G.player.bow = 0; return; } if (w.mode === 'hold') { mouse.l = false; return; } if (off || STATE !== 'playing' || w.hit) return;
+  if (w.mode === 'bow') { mouse.r = false; if (off && G && G.player) G.player.bow = 0; return; } if (w.mode === 'hold') { mouse.l = false; if (e.timeStamp - w.stamp > HOLD_MS + 60 || w.moved) return; }   // it was a quick tap after all
+  if (off || STATE !== 'playing' || w.hit) return;
   if (G.is3D) { if (!w.moved) tap3(w.x, w.y); return; } if (tpts.size) return; const m = hoverMob(); pulse(m && m.type !== 'villager' ? 'l' : 'r');
 };
 canvas.addEventListener('pointerup', worldTouchEnd); canvas.addEventListener('pointercancel', worldTouchEnd);
 // every frame, after the game has ticked
 function touchTick() {
   const now = performance.now(), w = worldTouch, d3 = !!(G && G.is3D); endPulses();
-  if (w && !w.mode && !(d3 && w.moved) && now - w.t0 > HOLD_MS) { w.mode = 'hold'; mouse.l = true; mouse.lP = true; }
+  // count frames as well as time, so that one slow frame does not turn a tap into a hold
+  if (w && !w.mode && ++w.frames > 3 && !(d3 && w.moved) && now - w.t0 > HOLD_MS) { w.mode = 'hold'; mouse.l = true; mouse.lP = true; }
   if (d3 && TOUCH && !queued.l && !queued.r) { if (w && (w.mode === 'hold' || (!w.mode && !w.moved))) GAME3D.aimAt(w.x, w.y); else GAME3D.aimAt(null); }
   if (hotHold && (!hotHold.s || G.player.inv[hotHold.i] !== hotHold.s)) hotHold = null; if (hotHold && dropFill() >= 1) { hotHold = null; TINV.buzz(18); dropSelected(true); }
   const b = document.body.classList, pl = STATE === 'playing' && !invOpen;

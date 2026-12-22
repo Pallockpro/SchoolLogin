@@ -110,7 +110,7 @@ function down(e) {
   if (!invOpen || !G || !G.player) return; const root = e.currentTarget, el = e.target; if (g) { e.preventDefault(); return; } if (el.closest('button,input,a')) return; if (!in3() && el.closest('.recipe')) return;
   const t = e.changedTouches[0], x = t.clientX, y = t.clientY, rc = el.closest('.rc'), k = rc ? '' : slotAt(x, y);
   if (!k && !rc) { if (sel) { sel = null; e.preventDefault(); renderInventory(); } return; }
-  const wrap = in3() ? null : root.querySelector('.invWrap'), rolls = (k && palette(k)) || !!(wrap && wrap.scrollHeight > wrap.clientHeight + 6); if (!rolls) e.preventDefault();
+  const wrap = in3() ? null : root.querySelector('.invWrap'), rolls = (k && palette(k)) || !!(wrap && wrap.scrollHeight > wrap.clientHeight + 6 && !sel && !cursorSlot && !peek(k));   // empty slots still scroll a tall page if (!rolls) e.preventDefault();
   g = { id: t.identifier, k, rc, x, y, sx: x, sy: y, mode: 'wait', rolls, keys: [], timer: setTimeout(() => requestAnimationFrame(held), HOLD) };   // moves that are still waiting to be handled come first
   // listen on the touched element itself: it keeps getting this finger's events even after the screen is redrawn
   const mv = q => moved(q), up = q => { if (!g || ![...q.changedTouches].some(a => a.identifier === g.id)) return; for (const [n, f] of [['touchmove', mv], ['touchend', up], ['touchcancel', up]]) el.removeEventListener(n, f); lifted(q); };

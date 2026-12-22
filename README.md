@@ -33,7 +33,18 @@ Every key can be changed under **Options → Key Binds**. Field of view, camera 
 | F1 / F3 | Hide the screen info / show details such as frames per second |
 | Esc | Pause |
 
-Phones and tablets get on-screen controls.
+### On a phone or tablet
+
+| Touch | What it does |
+|---|---|
+| Joystick | Walk. Push it all the way forward to sprint |
+| Drag | Look around |
+| Tap | Place, use, eat or hit, right where you tap |
+| Hold | Break the block under your finger. A ring fills up as it breaks |
+| ▲ / ▼ | Jump / sneak. Tap ▼ twice to stay crouched, ▲ twice to fly in Creative |
+| Hotbar | Tap to choose, hold to drop |
+
+In the inventory you can drag items, or tap one and then a slot. Hold a stack to take half, swipe over empty slots to spread it, and use **All / Half / One** to choose how much each move takes. Options has the button size, full screen, and a crosshair mode for people who prefer aiming with the middle of the screen.
 
 ## What is in a 3D world
 
@@ -65,6 +76,18 @@ Tab completes names, and the up arrow brings back earlier commands.
 | `/heal` | `/heal` |
 | `/seed` | `/seed` |
 
+## Ready for multiplayer
+
+There is no online play yet, but the game can already show other players: smooth movement, animations, what they hold and wear, name tags, blocks they place or break, and hits. `js/players3d.js` explains the messages. Whatever carries them only needs three calls:
+
+```js
+PLAYERS3.listen(msg => socket.send(JSON.stringify(msg)));   // what this player does
+socket.onmessage = e => { const { from, msg } = JSON.parse(e.data); PLAYERS3.take(from, msg); };
+PLAYERS3.leave();                                           // when this player goes
+```
+
+Still to build: the server, joining a world that someone else started (`PLAYERS3.hello()` has what a newcomer needs), and sharing creatures, chests, furnaces and dropped items.
+
 ## Files
 
 | File | What it holds |
@@ -79,6 +102,8 @@ Tab completes names, and the up arrow brings back earlier commands.
 | `js/structures3d.js` | Where structures go, how they are built and what is in their chests |
 | `js/goals3d.js`, `js/voice3d.js` | Goals and the voice of Zenith |
 | `js/gui3d.js`, `js/keys3d.js` | 3D screens and key binds |
+| `js/touch.js`, `js/touchinv.js` | Touch controls, and fingers in the inventory |
+| `js/players3d.js` | How players move, and everything needed to show other players |
 | `js/game.js` | Player state and inventory |
 | `js/worlds.js`, `js/commands.js` | World list, saving, options, chat commands |
 | `js/audio-title.js`, `js/main.js`, `js/boot.js` | Sound, title screen, main loop, start-up |
