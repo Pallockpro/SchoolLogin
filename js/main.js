@@ -8,12 +8,13 @@ function dropSelected(all) {
   const n = all ? s.n : 1, d = new Drop(p.cx + p.face * .5, p.y + .6, Object.assign({}, s, { n }), p.face * 5.5, -3.5); d.delay = 1.5; G.drops.push(d);
   s.n -= n; if (s.n <= 0) p.inv[p.sel] = null; sfx('pop');
 }
+let tapW = 0;
 addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { if (e.code === 'Escape') { e.target.blur(); menuBack(); } return; }
   if (['F1', 'F3'].includes(e.code) && G && G.is3D && STATE === 'playing') { e.preventDefault(); if (!e.repeat) e.code === 'F3' ? GUI3.toggleInfo() : GUI3.toggleHud(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   const in3 = STATE === 'playing' && G && G.is3D, code = in3 ? KEYS3.canon(e.code) : e.code; if (in3 && (e.code === 'Tab' || (e.ctrlKey && ['KeyW', 'KeyS', 'KeyD'].includes(e.code)))) e.preventDefault();
-  const first = !keys[code]; keys[code] = true;
+  const first = !keys[code]; keys[code] = true; if (code === 'Tab' && first && in3) NET.tabList(true);
   const zk = { Equal: 1.12, NumpadAdd: 1.12, Minus: 1 / 1.12, NumpadSubtract: 1 / 1.12 }[e.code];
   const flatPlay = STATE === 'playing' && !G.is3D;
   if ((zk || ((e.ctrlKey || e.metaKey) && (e.code === 'Digit0' || e.code === 'Numpad0'))) && flatPlay) {
@@ -27,7 +28,7 @@ addEventListener('keydown', e => {
     if ((code === 'KeyT' || e.code === 'Slash') && !invOpen && G.is3D) { e.preventDefault(); openChat(e.code === 'Slash' ? '/' : ''); return; }
     if (G.is3D && invOpen && GUI3.key(code)) return;
     if (G.is3D && code === 'KeyG' && !invOpen) { GOALS3.show(); return; }
-    if (G.is3D && !invOpen) GAME3D.key(code);
+    if (G.is3D && !invOpen) GAME3D.key(code); if (code === 'KeyW' && G.is3D) { const n = performance.now(); if (n - tapW < 260) keys.dash = true; tapW = n; }   // tap forward twice to sprint
     if (code === 'KeyE') { invOpen ? closeInventory() : openInventory(null); }
     else if (e.code === 'Escape') { invOpen ? closeInventory() : pauseGame(); }
     else if (/^Digit[1-9]$/.test(code)) { G.player.sel = +code.slice(5) - 1; if (invOpen) renderInventory(); }
@@ -35,7 +36,8 @@ addEventListener('keydown', e => {
   } else if (e.code === 'Escape' || (KEYS3.canon(e.code) === 'KeyG' && GOALS3.open)) menuBack();
   else if (STATE === 'title' && e.code === 'Enter' && $('titleScreen').classList.contains('show') && e.target === document.body) openWorlds();
 });
-addEventListener('keyup', e => { keys[e.code] = false; keys[KEYS3.canon(e.code)] = false; });
+addEventListener('keyup', e => { keys[e.code] = false; const c = KEYS3.canon(e.code); keys[c] = false; if (c === 'Tab') NET.tabList(false); });
+addEventListener('blur', () => NET.tabList(false));
 canvas.addEventListener('mousedown', e => { initAudio(); if (chatOpen) { closeChat(); return; } if (G && G.is3D && STATE === 'playing' && !invOpen && GAME3D.wantLock()) return; if (e.button === 0) { mouse.l = true; mouse.lP = true; } if (e.button === 2) { mouse.r = true; mouse.rP = true; } if (e.button === 1 && G && G.is3D && STATE === 'playing' && !invOpen) { e.preventDefault(); GAME3D.pickBlock(); } });
 addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) { mouse.r = false; mouse.rR = true; } });
 addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; if (cursorSlot) { elHeld.style.left = e.clientX + 'px'; elHeld.style.top = e.clientY + 'px'; } });

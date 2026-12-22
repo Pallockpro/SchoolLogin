@@ -447,7 +447,8 @@ class Server:
             r.title, r.mode = title, mode
             if r.timer:
                 r.timer.cancel()
-            r.tell(p, t="back", host=p.info())
+            for g in r.guests.values():
+                g.send(t="back", host=p.id, members=[q.info() for q in r.everyone() if q is not g])
         elif not r:
             self.out(p)
             r = self.rooms[p.name.lower()] = Room(p, title, mode)

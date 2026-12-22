@@ -34,9 +34,9 @@ function pose(p, dt) {
 //  Other people
 // ---------------------------------------------------------------------
 class Other {
-  constructor(id, name) { Object.assign(this, { id, name: String(name || 'Player').slice(0, 20), x: 0, y: -99, z: 0, r: .3, h: 1.8, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: 20, d: { hp: 20, player: true }, alive: true, deathT: 0, arm: [null, null, null, null], hold: 0, boat: null, swing: 0, bow: 0, eat: 0, hurtT: 0, anim: 0, bob: 0, onGround: true, wet: false, fly: false, sneak: false, run: false, lad: false, actN: 0, snaps: [], seen: false, heard: performance.now(), clock: new Playback(EVERY), skin: null, crack: null, boatId: 0, room: 1 }); }
+  constructor(id, name) { Object.assign(this, { id, name: String(name || 'Player').slice(0, 20), x: 0, y: -99, z: 0, r: .3, h: 1.8, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: 20, d: { hp: 20, player: true }, alive: true, deathT: 0, arm: [null, null, null, null], hold: 0, boat: null, swing: 0, bow: 0, eat: 0, hurtT: 0, anim: 0, bob: 0, onGround: true, wet: false, fly: false, sneak: false, run: false, lad: false, actN: 0, snaps: [], seen: false, heard: performance.now(), clock: new Playback(EVERY), skin: null, crack: null, boatId: 0, room: 1, lag: -1 }); }
   get held() { return this.hold ? { id: this.hold, n: 1 } : null; }
-  push(m) { const s = this.snaps; if (![m.x, m.y, m.z, m.w, m.p, m.s].every(Number.isFinite)) return; this.clock.hear(m.s); const l = s[s.length - 1]; if (l && Math.hypot(m.x - l.m.x, m.y - l.m.y, m.z - l.m.z) > JUMP) s.length = 0; if (l && m.s <= l.at) return; s.push({ at: m.s, m }); if (s.length > 40) s.shift(); if (!this.seen) { this.seen = true; Object.assign(this, { x: m.x, y: m.y, z: m.z, yaw: m.w, pitch: m.p, actN: m.n }); } this.room = m.r; }
+  push(m) { const s = this.snaps; if (![m.x, m.y, m.z, m.w, m.p, m.s].every(Number.isFinite)) return; this.clock.hear(m.s); const l = s[s.length - 1]; if (l && Math.hypot(m.x - l.m.x, m.y - l.m.y, m.z - l.m.z) > JUMP) s.length = 0; if (l && m.s <= l.at) return; s.push({ at: m.s, m }); if (s.length > 40) s.shift(); if (!this.seen) { this.seen = true; Object.assign(this, { x: m.x, y: m.y, z: m.z, yaw: m.w, pitch: m.p, actN: m.n }); } this.room = m.r; if (Number.isFinite(m.l)) this.lag = m.l; }
   move(dt) {
     const s = this.snaps; if (!s.length) return; const t = this.clock.time(); while (s.length > 2 && s[1].at <= t) s.shift(); const a = s[0], b = s[1] || a, k = b === a ? 1 : clamp((t - a.at) / Math.max(1, b.at - a.at), 0, 1.5), m = k >= 1 ? b.m : a.m;   // a late message: keep going a moment
     const x = near(a.m.x, b.m.x, k), y = near(a.m.y, b.m.y, k), z = near(a.m.z, b.m.z, k); if (dt > 0) { const q = Math.min(1, dt * 14), far = Math.hypot(x - this.x, y - this.y, z - this.z) > JUMP; if (far) this.vx = this.vy = this.vz = 0; else { this.vx += ((x - this.x) / dt - this.vx) * q; this.vy += ((y - this.y) / dt - this.vy) * q; this.vz += ((z - this.z) / dt - this.vz) * q; } }
@@ -50,7 +50,7 @@ const others = new Map();
 function state() {
   const p = G.player, r = v => Math.round(v * 1000) / 1000, m = p.mine; let f = 0; for (const n of ['onGround', 'wet', 'fly', 'sneak', 'run', 'lad']) if (p[n]) f |= FLAG[n]; if (p.boat) f |= FLAG.sit; if (!p.alive) f |= FLAG.dead; if (p.eat > 0) f |= FLAG.eat;
   const o = { t: 'me', s: Math.round(performance.now()), x: r(p.x), y: r(p.y), z: r(p.z), w: r(wrap(p.yaw)), p: r(p.pitch), f, h: p.held ? p.held.id : 0, a: p.arm.map(a => a ? a.id : 0), b: r(p.bow), n: p.actN, k: p.actK, r: p.inv.includes(null) ? 1 : p.inv.filter(q => q && !ITEM[q.id].dur && q.n < maxStack(q.id)).map(q => q.id) };
-  if (m.p > 0) o.c = [m.x, m.y, m.z, Math.min(9, m.p * 10 | 0)]; if (p.boat) { o.bo = p.boat.nid | 0; o.by = r(p.boat.yaw); } return o;
+  o.l = Math.round(NET.lag); if (m.p > 0) o.c = [m.x, m.y, m.z, Math.min(9, m.p * 10 | 0)]; if (p.boat) { o.bo = p.boat.nid | 0; o.by = r(p.boat.yaw); } return o;
 }
 // each frame: everyone else moves on
 function frame(dt) { for (const [id, o] of others) { if (performance.now() - o.heard > SILENT && o.seen) { o.seen = false; o.snaps.length = 0; continue; } o.move(dt); if (o.seen) pose(o, dt); } }

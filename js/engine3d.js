@@ -354,7 +354,7 @@ function meshChunk(c) {
       wOp.need(); const f = S3[pb[i - PS]] ? 4 : S3[pb[i + PS]] ? 5 : S3[pb[i - 1]] ? 0 : 1, C = FC[f], e = f === 4 ? [0, 0, -.94] : f === 5 ? [0, 0, .94] : f === 0 ? [-.94, 0, 0] : [.94, 0, 0];
       for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) wOp.p(x + C.o[0] + C.U[0] * a + e[0], y + b, z + C.o[2] + C.U[2] * a + e[2], a * 16, b * 16, L.ladder, sk, bl, 122, 0, f); continue;
     }
-    if (isChest(id)) { if (c.skip === i) continue; box(wOp, -.4375, 0, -.4375, .4375, .875, .4375, FACE[id], sk, bl, { M: mMul(mT(x + .5, y, z + .5), mY(-DIRN[id] * Math.PI / 2)), dir: DIRN[id] }); continue; }
+    if (isChest(id)) { if (c.skips && c.skips.has(i)) continue; box(wOp, -.4375, 0, -.4375, .4375, .875, .4375, FACE[id], sk, bl, { M: mMul(mT(x + .5, y, z + .5), mY(-DIRN[id] * Math.PI / 2)), dir: DIRN[id] }); continue; }
     if (id === T.BEDROLL) { box(wOp, x + .03, y, z, x + .97, y + .3125, z + 1, [L.bedtop, L.bedside, L.planks, L.bedend], sk, bl, { rise: 1 }); continue; }
     if (id === T.CACTUS) { box(wOp, x + .0625, y, z + .0625, x + .9375, y + 1, z + .9375, FACE[id], sk, bl); continue; }
     if (PART[id] || id === T.CAMPFIRE) { odd(id, c.cx * 16 + x, y, c.cz * 16 + z, x, z, sk, bl); continue; }
@@ -623,7 +623,7 @@ function hurt3(amount, cause, dx = 0, dz = 0) {
   const l = Math.hypot(dx, dz); if (l) { p.vx += dx / l * 7; p.vz += dz / l * 7; p.vy = Math.max(p.vy, 4.5); } sfx('hurt'); if (p.hp <= 0) die3(cause);
 }
 function die3(cause) {
-  const p = G.player; closeInventory(true); p.hp = 0; p.alive = false; p.deathT = 0; G.deathCause = cause; SHARE.died(cause); VOICE3.say('death');
+  const p = G.player; closeInventory(true); p.hp = 0; p.alive = false; p.deathT = 0; G.deathCause = cause; SHARE.died(cause); if (p.inv.some(Boolean) || p.arm.some(Boolean)) say(`Your things are at ${F(p.x)} ${F(p.y)} ${F(p.z)}. They stay there for 5 minutes.`, 'sys'); VOICE3.say('death');
   p.boat = null; for (let i = 0; i < 4; i++) if (p.arm[i]) { drop(p.x, p.y + .8, p.z, p.arm[i], (Math.random() - .5) * 6, 4, (Math.random() - .5) * 6, 1.5); p.arm[i] = null; }
   for (let i = 0; i < 36; i++) if (p.inv[i]) { drop(p.x, p.y + .8, p.z, p.inv[i], (Math.random() - .5) * 6, 4, (Math.random() - .5) * 6, 1.5); p.inv[i] = null; }
   puff(p.x, p.y + 1, p.z, 24, ['#ffffff', '#ff8a8a'], 4, -1); sfx('death'); STATE = 'dead'; unlock(); setTimeout(showGameOver, 1300);
@@ -635,7 +635,7 @@ function updateP(dt) {
   p.invul -= dt; p.atkCD -= dt; p.swing = Math.max(0, p.swing - dt * 3.4); p.eatCD -= dt; p.placeCD -= dt;
   const ctl = STATE === 'playing' && !invOpen, K = c => ctl && keys[c];
   if (K('ArrowLeft')) p.yaw += 2.2 * dt; if (K('ArrowRight')) p.yaw -= 2.2 * dt; if (K('ArrowUp')) p.pitch = Math.min(1.55, p.pitch + 1.7 * dt); if (K('ArrowDown')) p.pitch = Math.max(-1.55, p.pitch - 1.7 * dt);
-  let mx = (K('KeyD') ? 1 : 0) - (K('KeyA') ? 1 : 0), mz = (K('KeyW') ? 1 : 0) - (K('KeyS') ? 1 : 0), run = K('ShiftLeft') || K('ShiftRight');
+  let mx = (K('KeyD') ? 1 : 0) - (K('KeyA') ? 1 : 0), mz = (K('KeyW') ? 1 : 0) - (K('KeyS') ? 1 : 0), run = K('ShiftLeft') || K('ShiftRight') || K('dash'); if (!K('KeyW')) keys.dash = false;
   if (ctl && JOY.active) { mx = JOY.x; mz = -JOY.y; run = Math.hypot(JOY.x, JOY.y) > .95 && mz > .6; }
   const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; } const jump = K('Space'); p.sneak = !!(K('KeyC') && !p.fly);
   run = run && mz > 0 && (p.food > 6 || G.creative) && !p.sneak; p.run = run && l > .1;
@@ -680,7 +680,7 @@ const pick = (x, y) => { aimAt(x, y); target(); };   // look at once what is und
 // start a hand movement: mine, hit, place or use
 const hand3 = k => { const p = G.player; p.actK = k; p.actN++; if (k !== 'mine' || p.swing < .15) p.swing = 1; };
 const matOf = id => { const b = BLOCK[id]; return id === T.GRAVEL ? 'gravel' : id === T.SAND ? 'sand' : [T.SNOW, T.SNOWGRASS].includes(id) ? 'snow' : [T.GLASS, T.PANE, T.ICE, T.LAMP].includes(id) ? 'glass' : [T.IRONB, T.GOLDB, T.DIAB, T.LANTERN].includes(id) ? 'metal' : b.tool === 'pick' || id === T.BEDROCK || id === T.BEACON ? 'stone' : b.tool === 'axe' ? 'wood' : BLOCKS3.WOOLS.includes(id) || id === T.BEDROLL ? 'cloth' : b.shape === 'leaf' ? 'leaf' : CROSS.has(id) || id === T.GRASS || id === T.HAY ? 'grass' : id === T.WATER ? 'water' : 'dirt'; };
-const useOne = p => { if (G.creative) return; const s = p.held; SHARE.used(s.id); s.n--; if (s.n <= 0) p.inv[p.sel] = null; };
+const useOne = p => { if (G.creative) return; const s = p.held; SHARE.used(s.id); s.n--; if (s.n <= 0) { const i = p.inv.findIndex((q, k) => k > 8 && q && q.id === s.id); p.inv[p.sel] = i >= 0 ? p.inv[i] : null; if (i >= 0) p.inv[i] = null; } };
 function act(dt) {
   const p = G.player, held = p.held, it = held ? ITEM[held.id] : null, tool = it && it.kind === 'tool';
   if (mouse.l) {
@@ -701,7 +701,7 @@ function act(dt) {
     if (aimM && aimM.d.home) { talk3(aimM); done = true; }
     else if (aimB) { if (!p.boat) { p.boat = aimB; p.vx = p.vy = p.vz = 0; sfx('step', 'wood'); toast(TOUCH ? 'Hold ▼ to get out' : 'W to row, A and D to steer, C to get out', '#e5e7eb', 4); } done = true; }
     else if (aim && !p.sneak) {
-      if (isChest(aim.id)) { const k = pk(aim.x, aim.y, aim.z); if (SHARE.role === 'guest') SHARE.look(k, 'chest'); else { if (!W.chests.get(k)) W.chests.set(k, new Array(27).fill(null)); openInventory(k); } done = true; }
+      if (isChest(aim.id)) { const k = pk(aim.x, aim.y, aim.z); if (SHARE.role !== 'guest' && !W.chests.get(k)) W.chests.set(k, new Array(27).fill(null)); openChest(k); done = true; }
       else if (aim.id === T.TABLE) { GUI3.use('table'); openInventory(null); done = true; }
       else if (isFurn(aim.id)) { const k = pk(aim.x, aim.y, aim.z); if (SHARE.role === 'guest') SHARE.look(k, 'furnace'); else { if (!W.furn.get(k)) W.furn.set(k, BLOCKS3.newFurnace()); GUI3.use('furnace', k); openInventory(null); } done = true; }
       else if (isDoor(aim.id) || BASE[aim.id] === T.GATE) { swing(aim.x, aim.y, aim.z); done = true; }
@@ -845,7 +845,7 @@ function update3(dt) {
   G.time += dt / DAY3; if (G.time >= 1) { G.time -= 1; G.dayCount++; toast(`Day ${G.dayCount}`, '#ffe9a8'); GOALS3.on('day', G.dayCount); }
   G.daylight = dayCurve3(G.time); const night = G.daylight < .45; if (night && !G.isNight && G.lastNightToast !== G.dayCount) { G.lastNightToast = G.dayCount; if (!G.creative) { toast('Night is falling... stay near the light!', '#a5b4fc', 4.5); sfx('night'); VOICE3.say('night'); } } G.isNight = night;
   for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0); G.shake = Math.max(0, G.shake - dt); G.hurtFlash = Math.max(0, G.hurtFlash - dt);
-  updateP(dt); SHARE.tick(dt); if (guest) SHARE.creatures(dt); else for (const m of G.mobs) if (!m.dead) updateMob(m, dt); G.mobs = G.mobs.filter(m => !m.dead);
+  updateP(dt); SHARE.tick(dt); openTick(dt); if (guest) SHARE.creatures(dt); else for (const m of G.mobs) if (!m.dead) updateMob(m, dt); G.mobs = G.mobs.filter(m => !m.dead);
   if (guest) SHARE.things(dt); else for (const d of G.drops) updateDrop(d, dt); G.drops = G.drops.filter(d => !d.dead); updateProj(dt); updateParts(dt); if (guest) { G.flow.length = W.guests.length = 0; } else { spawn3(dt); if (W.guests.length) moveIn(); flowTick(dt); } boats(dt); works(dt); if (SHARE.role) walkers(dt); ambient(dt); GOALS3.tick(dt);
   if (G.party > 0) { G.party -= dt; if (Math.random() < dt * 5) { const b = W.beacon, x = b.x + (Math.random() - .5) * 16, y = b.y + 9 + Math.random() * 8, z = b.z + (Math.random() - .5) * 16, c = FWC[Math.random() * FWC.length | 0]; for (let i = 0; i < 34; i++) { const a = Math.random() * TAU, q = Math.random() * 2 - 1, r = Math.sqrt(1 - q * q) * 7; part3(x, y, z, Math.cos(a) * r, q * 7, Math.sin(a) * r, 1.1, .16, c, 5); } sfx('boom'); } }
   mouse.lP = mouse.rP = mouse.rR = false;
@@ -1098,14 +1098,25 @@ function bits() {
   }
 }
 function shadow(x, y, z, r) { let k = 0, Y = F(y + .05); while (k < 5 && !S3[get(F(x), Y - 1, F(z))]) { Y--; k++; } if (k >= 5) return; const a = (Q ? 46 : 95) * (1 - k / 5), X = x - camX, V = Y - camY + .015, Z = z - camZ; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) evx(X + u * r, V, Z + v * r, WU, WVV, 0, 0, 0, a); }
-// a chest being looked into lifts its lid
-let lid = null;
+// ---- chests. The lid springs open, the window follows; when everybody is done it falls shut.
+const lids = new Map(), lidAt = (x, y, z) => (y + 1) * PL + ((z & 15) + 1) * PS + (x & 15) + 1; let opening = null;
+function openChest(k) { if (opening || invOpen) return; opening = { k, t: .24, ready: SHARE.role !== 'guest' }; sfx('chest'); hand3('use'); if (SHARE.role === 'guest') SHARE.look(k, 'chest'); }
+function chestReady(k) { if (!opening) { if (k) openInventory(k); return; } if (opening.k !== k) { opening = null; return; } opening.ready = true; }
+function openTick(dt) { if (!opening) return; opening.t -= dt; const p = G.player; if (!p.alive || STATE !== 'playing' || !isChest(get(...opening.k.split(',').map(Number)))) { opening = null; SHARE.closed(); return; } if (opening.t <= 0 && opening.ready) { const k = opening.k; opening = null; openInventory(k); } }
 function lid3(dt) {
-  if (!inShadow) { const want = (invOpen && chestKey) || SHARE.lid; if (want && (!lid || lid.k !== want)) { if (lid) lidDone(); const [x, y, z] = want.split(',').map(Number); if (isChest(get(x, y, z))) { lid = { k: want, x, y, z, t: 0, d: DIRN[get(x, y, z)] }; const c = chunkAt(x, z); c.skip = (y + 1) * PL + ((z & 15) + 1) * PS + (x & 15) + 1; c.dirty = c.urgent = true; } } if (lid) { lid.t = clamp(lid.t + (want === lid.k ? dt * 3.4 : -dt * 4), 0, 1); if (!lid.t && want !== lid.k) { sfx('thunk'); lidDone(); } } }
-  if (!lid) return; const X = lid.x - camX, Y = lid.y - camY, Z = lid.z - camZ, a = 1 - Math.pow(1 - lid.t, 3), s = getL(lid.x, lid.y + 1, lid.z, 1) * 17, b = getL(lid.x, lid.y + 1, lid.z, 0) * 17, f = FACE[T.CHEST], h = .547;
-  const B = mMul(mT(X + .5, Y, Z + .5), mY(-lid.d * Math.PI / 2)); box(wDy, -.4375, 0, -.4375, .4375, h, .4375, f, s, b, { v0: 0, v1: 10, M: B }); box(wDy, 0, 0, 0, .875, .328, .875, f, s, b, { v0: 10, v1: 16, M: mMul(B, mMul(mT(-.4375, h, -.4375), mX(-a * 1.35))) });
+  if (!inShadow) {
+    const want = new Set(SHARE.lids), own = (invOpen && chestKey) || (opening && opening.k); if (own) want.add(own);
+    for (const k of want) if (!lids.has(k)) { const [x, y, z] = k.split(',').map(Number), c = chunkAt(x, z); if (!c || !isChest(get(x, y, z))) continue; lids.set(k, { x, y, z, a: 0, v: 0, d: DIRN[get(x, y, z)], hits: 0 }); (c.skips = c.skips || new Set()).add(lidAt(x, y, z)); c.dirty = c.urgent = true; if (k !== own) sfxAt(nearMe(x, y, z), 'chest'); }
+    const n = Math.max(1, Math.ceil(dt / .012)), h = dt / n; for (const [k, l] of lids) { const open = want.has(k); if (open) l.hits = 0; if (!isChest(get(l.x, l.y, l.z))) { lidDone(k); continue; }
+      for (let i = 0; i < n; i++) { l.v += (open ? (1 - l.a) * 105 - l.v * 12 : -(7 + 15 * Math.min(1, l.a))) * h; l.a += l.v * h; if (l.a <= 0) { l.a = 0; if (!open && l.v < 0) { if (!l.hits++) sfxAt(nearMe(l.x, l.y, l.z), 'thunk'); l.v = l.hits < 3 ? -l.v * .2 : 0; } } } if (!open && l.hits > 2) lidDone(k); }
+  }
+  for (const l of lids.values()) {
+    const X = l.x - camX, Y = l.y - camY, Z = l.z - camZ, s = getL(l.x, l.y + 1, l.z, 1) * 17, b = getL(l.x, l.y + 1, l.z, 0) * 17, f = FACE[T.CHEST], h = .547, B = mMul(mT(X + .5, Y, Z + .5), mY(-l.d * Math.PI / 2)); ES = s; EB = b;
+    box(wDy, -.4375, 0, -.4375, .4375, h, .4375, f, s, b, { v0: 0, v1: 10, M: B }); cube(B, -.36, h, -.36, .36, h + .003, .36, '#1d110a'); cube(B, -.30, h + .002, -.30, .30, h + .005, .30, '#120a05');
+    const L3 = mMul(B, mMul(mT(-.4375, h, -.4375), mX(-l.a * 1.42))); box(wDy, 0, 0, 0, .875, .328, .875, f, s, b, { v0: 10, v1: 16, M: L3 }); cube(L3, .07, -.004, .07, .805, 0, .805, '#2a190e');
+  }
 }
-function lidDone() { const c = W && chunkAt(lid.x, lid.z); if (c) { c.skip = -1; c.dirty = c.urgent = true; } lid = null; }
+function lidDone(k) { const l = lids.get(k), c = W && chunkAt(l.x, l.z); lids.delete(k); if (c && c.skips) { c.skips.delete(lidAt(l.x, l.y, l.z)); c.dirty = c.urgent = true; } }
 // what a block looks like to the touch, for the outline
 function shapeOf(id, x, y, z) { const P = PART[id] && (BASE[id] === T.GATE ? [turnBox([0, 5, OPEN[id] ? 7 : 7, 16, 16, OPEN[id] ? 15 : 9], DIRN[id])] : boxesAt(id, x, y, z, true)); if (P && P.length) return [0, 1, 2, 3, 4, 5].map(i => (i < 3 ? Math.min : Math.max)(...P.map(b => b[i])) / 16); return id === T.TORCH ? [.38, 0, .38, .62, .66, .62] : CROSS.has(id) ? [.14, 0, .14, .86, id === T.TALLGRASS || id === T.WHEAT ? .92 : .68, .86] : [0, 0, 0, 1, 1, 1]; }
 function overlays(p, title) {
@@ -1188,7 +1199,7 @@ addEventListener('mousemove', e => { if (G && G.is3D && STATE === 'playing' && !
 //  Start / save
 // ---------------------------------------------------------------------
 function prime(r) { const p = G.player, cx = F(p.x) >> 4, cz = F(p.z) >> 4; for (const [a, b, d] of RING) if (d <= r + 1.5) ensure(cx + a, cz + b); for (const [a, b, d] of RING) if (d <= r) { const c = W.chunks.get(ck(cx + a, cz + b)); if (c.dirty && ready(c)) meshChunk(c); } }
-function stop() { if (W) { for (const c of W.chunks.values()) freeChunk(c); W = null; lcx = 1e9; } lid = null; cv.style.display = 'none'; unlock(); }
+function stop() { if (W) { for (const c of W.chunks.values()) freeChunk(c); W = null; lcx = 1e9; } lids.clear(); opening = null; cv.style.display = 'none'; unlock(); }
 function newWorld(seed, data, gen = 2) {
   stop(); spot = null; W = { folk: (data && data.folk) || new Map(), seed, gen, structs: new Map(), seen: new Set(data && data.seen), guests: [], chunks: new Map(), edits: data ? data.edits : new Map(), chests: data ? data.chests : new Map(), furn: (data && data.furn) || new Map(), crops: (data && data.crops) || new Map(), towers: new Map(), beacon: { x: 0, y: 0, z: 0 }, spawn: null, villages: [], kind: '3d', biome: [], w: 1 }; STRUCT3.bind(W, column);
   let bx = 8, bz = 8; for (let i = 0; i < 4000; i++) { const a = i * 2.4, r = Math.sqrt(i) * 9, x = Math.round(8 + Math.cos(a) * r), z = Math.round(8 + Math.sin(a) * r), c = column(x, z), h = c.h, b = c.b; if (h > SEA + 2 && h < 48 && (b === B_PLAINS || b === B_FOREST || b === B_BLOSSOM) && Math.abs(column(x + 8, z).h - h) < 3 && Math.abs(column(x - 5, z + 5).h - h) < 4) { bx = x; bz = z; break; } }
@@ -1237,6 +1248,7 @@ const command = { set(x, y, z, id) { if (!chunkAt(x, z) || y < 1 || y >= H) retu
 // phones take the graphics chip away when they need it, for example after switching apps
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); graphicsLost(); });
 return {
+  chestReady, get openChest() { return (invOpen && chestKey) || (opening && opening.k) || ''; },
   makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; },
   net: { get, setB, ensure, chunkAt, mob, drop, hurtMob, hitBoat, newBoat, breakFor, clearB, settle, crumbs, matOf, puff, boomFx, shardFx, morning, nearMe, isChest, isFurn, isDoor, ck, M3, BASE, get W() { return W; } },
   tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,

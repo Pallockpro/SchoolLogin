@@ -48,18 +48,19 @@ function change(cur, a, b) {
   const n = (cur ? cur.n : 0) + (b ? b.n : 0) - (a ? a.n : 0); return n < 0 || n > maxStack(id) ? undefined : n ? { id, n } : null;
 }
 // --- the host's side
-const viewers = new Map();   // key → Map(player id → last wish handled)
+const viewers = new Map();   // key → Map(player id → { q: last wish handled, e: era })
+// After a refused wish a new era starts. Wishes of the old era are refused as well: they were made with things the guest never had.
 const shown = new Map();     // key → what the viewers were last told
 const stateOf = k => { const f = net().W.furn.get(k), s = slotsOf(k); return s && { t: 'box', k, s, f: f ? [r2(f.burn), r2(f.max), r2(f.cook)] : 0 }; };
-function hostLook(o, m) { const N = net(), k = String(m.k), [x, y, z] = k.split(',').map(Number); if (![x, y, z].every(Number.isInteger) || !near(o, x, y, z, 12)) return; N.ensure(x >> 4, z >> 4); const id = N.get(x, y, z); if (N.isChest(id) && !N.W.chests.get(k)) N.W.chests.set(k, new Array(27).fill(null)); else if (N.isFurn(id) && !N.W.furn.get(k)) N.W.furn.set(k, BLOCKS3.newFurnace()); if (!N.isChest(id) && !N.isFurn(id)) { send(o.id, { t: 'box', k, gone: 1 }); return; } if (!viewers.has(k)) viewers.set(k, new Map()); viewers.get(k).set(o.id, 0); send(o.id, Object.assign(stateOf(k), { open: 1, q: 0 })); }
+function hostLook(o, m) { const N = net(), k = String(m.k), [x, y, z] = k.split(',').map(Number); if (![x, y, z].every(Number.isInteger) || !near(o, x, y, z, 12)) return; N.ensure(x >> 4, z >> 4); const id = N.get(x, y, z); if (N.isChest(id) && !N.W.chests.get(k)) N.W.chests.set(k, new Array(27).fill(null)); else if (N.isFurn(id) && !N.W.furn.get(k)) N.W.furn.set(k, BLOCKS3.newFurnace()); if (!N.isChest(id) && !N.isFurn(id)) { send(o.id, { t: 'box', k, gone: 1 }); return; } if (!viewers.has(k)) viewers.set(k, new Map()); viewers.get(k).set(o.id, { q: 0, e: 0 }); send(o.id, Object.assign(stateOf(k), { open: 1, q: 0, e: 0 })); }
 function hostUnlook(id, k) { const v = viewers.get(k); if (v) { v.delete(id); if (!v.size) { viewers.delete(k); shown.delete(k); } } }
 function hostOp(o, m) {
-  const v = viewers.get(m.k), s = v && v.has(o.id) && slotsOf(m.k); if (!s || !Array.isArray(m.d)) { send(o.id, { t: 'box', k: m.k, gone: 1, q: m.q, bad: [m.q] }); return; }
-  const next = new Map(), furn = !!net().W.furn.get(m.k); let ok = true;
-  for (const [i, a0, b0] of m.d) { const a = clean(a0), b = clean(b0); if (!(i >= 0 && i < s.length) || (a0 && !a) || (b0 && !b)) { ok = false; break; } const r = change(next.has(i) ? next.get(i) : s[i], a, b); if (r === undefined || (furn && r && i === 2 && (!a || r.n > (s[2] ? s[2].n : 0))) || (furn && r && i === 1 && !BLOCKS3.fuel(r.id))) { ok = false; break; } next.set(i, r); }
-  if (ok) { for (const [i, r] of next) setSlot(m.k, i, r); refresh(m.k); } v.set(o.id, m.q); tellBox(m.k, ok ? 0 : o.id, m.q);
+  const v = viewers.get(m.k), s = v && v.has(o.id) && slotsOf(m.k); if (!s || !Array.isArray(m.d)) { send(o.id, { t: 'box', k: m.k, gone: 1 }); return; }
+  const next = new Map(), furn = !!net().W.furn.get(m.k), seat3 = v.get(o.id); let ok = m.e === seat3.e;
+  if (ok) for (const [i, a0, b0] of m.d) { const a = clean(a0), b = clean(b0); if (!(i >= 0 && i < s.length) || (a0 && !a) || (b0 && !b)) { ok = false; break; } const r = change(next.has(i) ? next.get(i) : s[i], a, b); if (r === undefined || (furn && r && i === 2 && (!a || r.n > (s[2] ? s[2].n : 0))) || (furn && r && i === 1 && !BLOCKS3.fuel(r.id))) { ok = false; break; } next.set(i, r); }
+  if (ok) { for (const [i, r] of next) setSlot(m.k, i, r); refresh(m.k); } else if (m.e === seat3.e) seat3.e++; seat3.q = m.q; tellBox(m.k);
 }
-function tellBox(k, badFor = 0, q = 0) { const st = stateOf(k), v = viewers.get(k); if (!st || !v) return; shown.set(k, JSON.stringify(st.s)); for (const [id, done] of v) send(id, Object.assign({}, st, { q: done }, badFor === id ? { bad: [q] } : null)); }
+function tellBox(k) { const st = stateOf(k), v = viewers.get(k); if (!st || !v) return; shown.set(k, JSON.stringify(st.s)); for (const [id, seen] of v) send(id, Object.assign({}, st, seen)); }
 const refresh = k => { if (invOpen && (chestKey === k || GUI3.open3 === k)) renderInventory(); };
 let simmerT = 0;
 function hostBoxes(dt) { simmerT -= dt; const beat = simmerT <= 0; if (beat) simmerT = .4; for (const k of viewers.keys()) { const s = slotsOf(k); if (!s) continue; const f = net().W.furn.get(k); if (JSON.stringify(s) !== shown.get(k) || (beat && f && f.burn > 0)) tellBox(k); } }
@@ -67,27 +68,29 @@ function hostBoxes(dt) { simmerT -= dt; const beat = simmerT <= 0; if (beat) sim
 function gone(k) { const v = viewers.get(k); if (!v) return; for (const id of v.keys()) send(id, { t: 'box', k, gone: 1 }); viewers.delete(k); shown.delete(k); }
 // --- the guest's side
 let box = null, asked = null;   // box: { k, srv, base, pend: [{ q, d }], q }
-function look(k, kind) { if (asked) return; asked = { k, kind, t: setTimeout(() => { asked = null; toast('No answer from the host', '#fca5a5', 2); }, 5000) }; tell({ t: 'look', k }); }
+function look(k, kind) { if (asked) return; asked = { k, kind, t: setTimeout(() => { asked = null; GAME3D.chestReady(''); toast('No answer from the host', '#fca5a5', 2); }, 5000) }; tell({ t: 'look', k }); }
 function fill() { // what we show: the host's truth plus our own wishes that are still on their way
   const W = net().W, s = box.srv.map(copy); for (const p of box.pend) for (const [i, a, b] of p.d) { const r = change(s[i], a, b); if (r !== undefined) s[i] = r; } box.base = s.map(copy); if (box.f) { let f = W.furn.get(box.k); if (!f) W.furn.set(box.k, f = BLOCKS3.newFurnace()); F3.forEach((n, i) => { f[n] = s[i]; }); } else W.chests.set(box.k, s);
 }
 // did something change in the open box since the last look? then that is a wish
 function check() {
   if (role !== 'guest' || !box || box.shut) return; const s = slotsOf(box.k); if (!s) return; const d = []; s.forEach((v, i) => { if (!same(v, box.base[i])) d.push([i, copy(box.base[i]), copy(v)]); }); if (!d.length) return;
-  box.q++; box.pend.push({ q: box.q, d }); box.base = s.map(copy); tell({ t: 'op', k: box.k, q: box.q, d }); bagSoon();
+  box.q++; box.pend.push({ q: box.q, e: box.e, d }); box.base = s.map(copy); tell({ t: 'op', k: box.k, q: box.q, e: box.e, d }); bagSoon();
 }
 // a wish was refused: take back what we got from it and return what we gave
 function undo(p) {
-  const P = G.player, n = new Map(), odd = []; for (const [, a, b] of p.d) { if (a) { if (ITEM[a.id].dur) odd.push([a, -1]); else n.set(a.id, (n.get(a.id) || 0) + a.n); } if (b) { if (ITEM[b.id].dur) odd.push([b, 1]); else n.set(b.id, (n.get(b.id) || 0) - b.n); } }
+  const P = G.player, n = new Map(), got = [], gave = []; for (const [, a, b] of p.d) { if (a) { if (ITEM[a.id].dur) got.push(a); else n.set(a.id, (n.get(a.id) || 0) + a.n); } if (b) { if (ITEM[b.id].dur) gave.push(b); else n.set(b.id, (n.get(b.id) || 0) - b.n); } }
+  for (let i = got.length - 1; i >= 0; i--) { const j = gave.findIndex(q => same(q, got[i])); if (j >= 0) { gave.splice(j, 1); got.splice(i, 1); } }   // a tool that only moved from one slot of the box to another was never ours
+  const loseTool = s => { if (same(cursorSlot, s)) { cursorSlot = null; return; } const i = P.inv.findIndex(q => same(q, s)); if (i >= 0) P.inv[i] = null; else lose(s.id, 1); };
   const lose = (id, k) => { if (cursorSlot && cursorSlot.id === id) { const c = Math.min(k, cursorSlot.n); cursorSlot.n -= c; k -= c; if (!cursorSlot.n) cursorSlot = null; } if (k) k = removeItem(P.inv, id, k); if (k) GUI3.takeFromGrid(id, k); };
-  for (const [id, k] of n) if (k > 0) lose(id, k); else if (k < 0) gain({ id, n: -k }, true); for (const [s, way] of odd) way < 0 ? lose(s.id, 1) : gain(s, true); sfx('no');
+  for (const [id, k] of n) if (k > 0) lose(id, k); else if (k < 0) gain({ id, n: -k }, true); for (const s of gave) gain(s, true); for (const s of got) loseTool(s); sfx('no');
 }
 function gain(s, quiet) { const P = G.player, n = s.n, left = stow(P.inv, s, INV_ORDER); if (n - left > 0 && !quiet) { onPickup(s.id, n - left); sfx('pickup'); } if (left) tell({ t: 'drop', s: Object.assign({}, s, { n: left }), p: [P.x, P.y + 1, P.z, 0, 2, 0], w: 2 }); if (invOpen) renderInventory(); bagSoon(); }
 function onBox(m) {
-  if (asked && asked.k === m.k) { const a = asked; clearTimeout(a.t); asked = null; if (m.gone) return; if (STATE !== 'playing' || invOpen) { tell({ t: 'unlook', k: m.k }); return; } box = { k: m.k, f: !!m.f, srv: m.s, pend: [], q: 0 }; fill(); heat(m); if (box.f) { GUI3.use('furnace', m.k); openInventory(null); } else openInventory(m.k); return; }
-  if (!box || box.k !== m.k) return; check(); const bad = m.bad || []; for (const p of box.pend) if (bad.includes(p.q) || m.gone) undo(p);
+  if (asked && asked.k === m.k) { const a = asked; clearTimeout(a.t); asked = null; if (m.gone) { GAME3D.chestReady(''); return; } if (STATE !== 'playing' || invOpen) { GAME3D.chestReady(''); tell({ t: 'unlook', k: m.k }); return; } box = { k: m.k, f: !!m.f, srv: m.s, pend: [], q: 0, e: 0 }; fill(); heat(m); if (box.f) { GUI3.use('furnace', m.k); openInventory(null); } else GAME3D.chestReady(m.k); return; }
+  if (!box || box.k !== m.k) return; check(); const no = m.gone || m.e > box.e; if (no) { for (const p of box.pend.reverse()) if (m.gone || p.e < m.e) undo(p); box.pend = []; box.e = m.e; }
   if (m.gone) { const open = !box.shut; box = null; if (open && invOpen) { closeInventory(); toast('It is gone', '#fca5a5', 2); } return; }
-  const was = JSON.stringify(box.base); box.srv = m.s; box.pend = box.pend.filter(p => p.q > m.q); fill(); heat(m); if (box.shut) { if (!box.pend.length) box = null; } else if (bad.length || JSON.stringify(box.base) !== was) refresh(m.k);
+  const was = JSON.stringify(box.base); box.srv = m.s; box.pend = box.pend.filter(p => p.q > m.q); fill(); heat(m); if (box.shut) { if (!box.pend.length) box = null; } else if (no || JSON.stringify(box.base) !== was) refresh(m.k);
 }
 const heat = m => { const f = m.f && net().W.furn.get(m.k); if (f) [f.burn, f.max, f.cook] = m.f; };
 // between two messages the fire keeps burning
@@ -101,7 +104,7 @@ let snapT = 0, itemT = 0, clockT = 0, lootT = 0; const told = new Map();   // pl
 const nid = m => m.nid || (m.nid = ++ids);
 function creaturesFor(o) {
   const l = [], b = []; for (const m of G.mobs) { if (m.dead || !near(o, m.x, m.y, m.z, SIGHT)) continue; l.push(nid(m), KINDS.indexOf(m.type), r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), Math.ceil(m.hp), (m.hurtT > 0 ? 1 : 0) | (m.dying ? 2 : 0) | (m.fuse > 0 ? 4 : 0) | (m.onGround ? 8 : 0) | (m.burn > 0 ? 16 : 0), r2(m.hy || 0), r2(m.nod || 0)); }
-  for (const q of G.boats) if (!q.dead && near(o, q.x, q.y, q.z, SIGHT)) b.push(nid(q), r2(q.x), r2(q.y), r2(q.z), r2(q.yaw)); let lid = 0; if (invOpen && chestKey) lid = chestKey; for (const [k, v] of viewers) if (net().W.chests.get(k) && [...v.keys()].some(id => id !== o.id)) lid = k; return { t: 'm', s: Math.round(performance.now()), l, b, o: lid };
+  for (const q of G.boats) if (!q.dead && near(o, q.x, q.y, q.z, SIGHT)) b.push(nid(q), r2(q.x), r2(q.y), r2(q.z), r2(q.yaw)); const open = new Set(); const own = GAME3D.openChest; if (own) open.add(own); for (const [k, v] of viewers) if (net().W.chests.get(k) && [...v.keys()].some(id => id !== o.id)) open.add(k); return { t: 'm', s: Math.round(performance.now()), l, b, o: [...open] };
 }
 function itemsFor(o) { const l = []; for (const d of G.drops) if (!d.dead && near(o, d.x, d.y, d.z, 40)) l.push([nid(d), d.slot.id, d.slot.n, d.slot.d === undefined ? -1 : d.slot.d, r2(d.x), r2(d.y), r2(d.z)]); return l; }
 const lootFor = o => GAME3D.looted(o.x, o.z);
@@ -119,9 +122,9 @@ const seat = (b, o) => { b.rider = o; b.x = o.x; b.y = o.y - .1; b.z = o.z; b.ya
 // ---------------------------------------------------------------------
 //  What a guest sees of it
 // ---------------------------------------------------------------------
-const clock = new Playback(100), beasts = new Map(), floats = new Map(), bits = new Map(); let lid = '';
+const clock = new Playback(100), beasts = new Map(), floats = new Map(), bits = new Map(); let lids = [];
 function onCreatures(m) {
-  clock.hear(m.s); lid = m.o || ''; const l = m.l, got = new Set(), N = net();
+  clock.hear(m.s); lids = Array.isArray(m.o) ? m.o : []; const l = m.l, got = new Set(), N = net();
   for (let i = 0; i < l.length; i += 10) { const [id, kind, x, y, z, yaw, hp, f, hy, nod] = l.slice(i, i + 10); got.add(id); let b = beasts.get(id); if (!b) { b = N.mob(KINDS[kind], x, y, z, hp); Object.assign(b, { nid: id, yaw, snaps: [], hp }); beasts.set(id, b); } b.snaps.push({ at: m.s, x, y, z, yaw }); if (b.snaps.length > 12) b.snaps.shift(); if (f & 1 && b.hurtT <= 0) { b.hurtT = .35; if (hp < b.hp) sfxAt(N.nearMe(x, y, z), b.d.hostile ? 'hit' : 'hitSoft'); } if (f & 2 && !b.dying) { b.dying = .001; sfxAt(N.nearMe(x, y, z), b.d.hostile ? 'mobDie' : 'hitSoft'); } b.lit = !!(f & 4); b.onGround = !!(f & 8); b.burning = !!(f & 16); b.hp = hp; b.hyT = hy; b.nodT = nod; }
   for (const [id, b] of beasts) if (!got.has(id)) { if (!b.dying) b.dead = true; if (b.dying || b.dead) beasts.delete(id); } G.mobs = G.mobs.filter(q => q.dying && !beasts.has(q.nid)).concat([...beasts.values()]);
   got.clear(); for (let i = 0; i < m.b.length; i += 5) { const [id, x, y, z, yaw] = m.b.slice(i, i + 5); got.add(id); let b = floats.get(id); if (!b) { b = N.newBoat(x, y, z, yaw); b.nid = id; b.snaps = []; floats.set(id, b); } if (b !== G.player.boat) { b.snaps.push({ at: m.s, x, y, z, yaw }); if (b.snaps.length > 12) b.snaps.shift(); } else b.snaps.length = 0; }
@@ -206,8 +209,8 @@ function arrive(m) {
   waiting = []; reset(); launch({ id: 'remote', name: m.title, kind: '3d', mode: m.mode, seed: m.seed, gen: m.gen, remote: true, fresh: !y }, data);
 }
 // the world is there: catch up on what happened while it was built
-function started() { const q = waiting || []; waiting = null; for (const m of q) take(hostId, m); if (!G.goals.c) G.goals = { done: {}, c: {} }; if (GOALS3.skipWanted()) GOALS3.skip(true); }
-function reset() { batch = []; edits = []; used = []; box = null; if (asked) clearTimeout(asked.t); asked = null; viewers.clear(); shown.clear(); told.clear(); sleepers.clear(); beasts.clear(); floats.clear(); bits.clear(); lid = ''; clock.base = null; bagWas = moveWas = ''; bagT = 2; }
+function started() { NET.wait(''); const q = waiting || []; waiting = null; for (const m of q) take(hostId, m); if (!G.goals.c) G.goals = { done: {}, c: {} }; if (GOALS3.skipWanted()) GOALS3.skip(true); }
+function reset() { batch = []; edits = []; used = []; box = null; if (asked) clearTimeout(asked.t); asked = null; viewers.clear(); shown.clear(); told.clear(); sleepers.clear(); beasts.clear(); floats.clear(); bits.clear(); lids = []; clock.base = null; bagWas = moveWas = ''; bagT = 2; }
 function host(info) { role = 'host'; me = hostId = info.me; reset(); PLAYERS3.clear(); for (const m of info.members) welcome(m); heartbeat(true); }
 function guest(info) { role = 'guest'; me = info.me; hostId = info.host; reset(); waiting = []; PLAYERS3.clear(); for (const m of info.members) meet(m); }
 // the last things to say before leaving
@@ -220,7 +223,7 @@ let beat = null;
 function heartbeat(on) { if (!on) { if (beat) beat.terminate(); beat = null; return; } if (beat) return; try { beat = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }))); let last = performance.now(); beat.onmessage = () => { const now = performance.now(), n = Math.min(12, Math.round((now - last) * .06)); if (n < 1) return; last += n / .06; if (now - last > 250) last = now; if (document.hidden && role === 'host') { for (let i = 0; i < n; i++) update(1 / 60); if (now - (saveNow.last ? performance.now() - (Date.now() - saveNow.last) : 0) > 30000) saveNow(); } }; } catch (e) { beat = null; } }
 function shards(n) { G.shards = n; if (role === 'host') all({ t: 'sh', n }); }
 return {
-  get role() { return role; }, get me() { return me; }, get hostId() { return hostId; }, get lid() { return role === 'host' ? [...viewers.keys()].find(k => net().W.chests.get(k)) || '' : lid; }, get loading() { return !!waiting; },
+  get role() { return role; }, get me() { return me; }, get hostId() { return hostId; }, get lids() { return role === 'host' ? [...viewers.keys()].filter(k => net().W.chests.get(k)) : lids; },   // chests that others have open get loading() { return !!waiting; },
   block, used(id) { if (role === 'guest') used.push(id); }, brk(x, y, z, h) { tell({ t: 'brk', x, y, z, h }); }, fx(x, y, z, id, by) { if (role === 'host') all({ t: 'fx', x, y, z, id, by: by || me }); }, boom(x, y, z) { if (role === 'host') all({ t: 'boom', x, y, z }); },
   tell, to, take, tick, look, gone, check, closed, creatures, things, simmer, arrow, landed, bed, shards, started, farewell, host, guest, stop, came, left, meet,
   hurt(o, dmg, why, dx, dz) { send(o.id, { t: 'hurt', dmg, why, dx, dz }); }, hit(o, dmg, dx, dz) { o.hurtT = .3; sfx('hit'); send(o.id, { t: 'hit', dmg, dx, dz }); }, fits: (o, id) => o.room === 1 || (Array.isArray(o.room) && o.room.includes(id)), nameOf: id => { const o = PLAYERS3.get(id); return o ? o.name : role === 'host' && !id ? NET.name : 'a player'; },

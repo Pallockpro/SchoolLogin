@@ -43,7 +43,7 @@ function hud(dt) {
   // hurt and low-health glow at the edges
   const low = p.alive && !G.creative && p.hp <= 6 ? .2 + Math.sin(skyClock * 5) * .1 : 0, vig = Math.max(G.hurtFlash, low); if (vig > 0) { const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .38, W / 2, H / 2, Math.max(W, H) * .72); g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(190,0,0,${Math.min(.55, vig)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
   if (hideHud || STATE === 'paused') return; const free = p.alive && !invOpen && STATE === 'playing';
-  marker(c, K, W, H, dt); tracker(c, K, dt); if (TOUCH && trackY !== trackWas) { trackWas = trackY; subsEl.style.top = `calc(${Math.round(trackY / K)}*var(--k) + ${4 * k}px)`; }
+  if (free) marker(c, K, W, H, dt); tracker(c, K, dt); if (TOUCH && trackY !== trackWas) { trackWas = trackY; subsEl.style.top = `calc(${Math.round(trackY / K)}*var(--k) + ${4 * k}px)`; }
   if (free) { cross(c, K, W, H, p); names(c, K, W, H); }
   // hotbar
   c.fillStyle = 'rgba(16,16,20,.62)'; c.fillRect(X + b, Y + b, 180 * b, 20 * b); c.fillStyle = '#101013'; c.fillRect(X + b, Y, 180 * b, b); c.fillRect(X + b, Y + 21 * b, 180 * b, b); c.fillRect(X, Y + b, b, 20 * b); c.fillRect(X + 181 * b, Y + b, b, 20 * b);
@@ -78,7 +78,7 @@ function names(c, K, W, H) { for (const o of PLAYERS3.list) { if (!o.seen || !o.
 const wrapPi = a => a - Math.round(a / TAU) * TAU;
 function strip(c, X, Y, b, p) {
   c.fillStyle = '#101013'; c.fillRect(X, Y, 182 * b, 5 * b); c.fillStyle = 'rgba(70,74,84,.85)'; c.fillRect(X + b, Y + b, 180 * b, 3 * b); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(X + b, Y + b, 180 * b, b); c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(X + 91 * b - (b >> 1), Y, b, 5 * b);
-  const w = G.world, t = GOALS3.target(), L0 = [[w.beacon.x + .5, w.beacon.z + .5, '#7fe9ff']]; if (w.spawn !== w.home) L0.unshift([w.spawn.x, w.spawn.z, '#ff8a7a']); if (t && t.beam) L0.push([t.x, t.z, '#ffc94a']);
+  const w = G.world, t = GOALS3.target(), L0 = [[w.beacon.x + .5, w.beacon.z + .5, '#7fe9ff']]; if (w.spawn !== w.home) L0.unshift([w.spawn.x, w.spawn.z, '#ff8a7a']); if (t && t.beam) L0.push([t.x, t.z, '#ffc94a']); for (const o of PLAYERS3.list) if (o.seen) L0.push([o.x, o.z, '#ffffff']);
   for (const [x, z, col] of L0) { const a = wrapPi(Math.atan2(-(x - p.x), -(z - p.z)) - p.yaw + (GAME3D.third === 2 ? Math.PI : 0)), f = clamp(-a / 1.15, -1, 1); c.globalAlpha = Math.abs(f) === 1 ? .55 : 1; c.drawImage(dot(col), Math.round(X + (91 + f * 86) * b - 3.5 * b), Y - b, 7 * b, 7 * b); } c.globalAlpha = 1;
 }
 // floating marker over the place your goal points at
@@ -111,7 +111,10 @@ const NATURE = [T.GRASS, T.DIRT, T.SAND, T.GRAVEL, T.STONE, T.SNOWGRASS, T.SNOW,
 const ctabOf = i => i.furn || USE.includes(i.id) ? 'use' : NATURE.includes(i.id) ? 'nature' : i.kind === 'block' ? 'build' : ['tool', 'bow', 'armor'].includes(i.kind) || i.id === I.ARROW ? 'tool' : 'mat', all = () => ITEM.filter(i => i && i.n && i.n !== '?' && !i.old);
 const X = () => '<button type="button" class="x" data-x aria-label="Close">✕</button>', BOOKSVG = '<svg viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#1d3a12" d="M0 1h12v9H0z"/><path fill="#4f9a35" d="M1 2h4v7H1zM7 2h4v7H7z"/><path fill="#7cc85a" d="M1 2h4v1H1zM7 2h4v1H7z"/><path fill="#f2ead2" d="M5 2h2v7H5zM2 4h2v1H2zM8 4h2v1H8z"/></svg>', bookBtn = (x, y) => `<button type="button" class="bookb" id="bookB" data-tip2="Recipe book" aria-label="Recipe book" style="${at(x, y, 20, 18)}">${BOOKSVG}</button>`;
 const ghostArm = i => `<img class="gh" src="${iconURL(I.IRONSET + i)}" alt="">`, furnace = () => mode.kind === 'furnace' ? G.world.furn.get(mode.key) : null, big = () => mode.kind === 'table', cells = () => big() ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 3, 4];
-function bag(y) { const p = G.player; let h = ''; for (let i = 0; i < 27; i++) h += slot(p.inv[i + 9], 'i' + (i + 9), 7 + i % 9 * 18, y + (i / 9 | 0) * 18); for (let i = 0; i < 9; i++) h += slot(p.inv[i], 'i' + i, 7 + i * 18, y + 58, i === p.sel ? 'cur' : ''); return h; }
+// put equal things together and in order. Works for the bag and for an open chest.
+function tidy(arr, a, b) { const all = []; for (let i = a; i < b; i++) { let s = arr[i]; arr[i] = null; if (!s) continue; if (!ITEM[s.id].dur) for (const q of all) if (q.id === s.id && q.n < maxStack(s.id)) { const n = Math.min(maxStack(s.id) - q.n, s.n); q.n += n; s = Object.assign({}, s, { n: s.n - n }); if (!s.n) break; } if (s.n) all.push(Object.assign({}, s)); } const kind = s => ['tool', 'bow', 'armor', 'food', 'block'].indexOf(ITEM[s.id].kind) + 1 || 9; all.sort((x, y) => kind(x) - kind(y) || x.id - y.id || y.n - x.n || (y.d || 0) - (x.d || 0)); all.forEach((s, i) => { arr[a + i] = s; }); }
+const sortBtn = (what, x, y) => `<button type="button" class="sortb" data-sort="${what}" style="${at(x, y, 11, 9)}" data-tip2="Sort" aria-label="Sort"><svg viewBox="0 0 11 9" shape-rendering="crispEdges"><path fill="#3f3f3f" d="M2 2h7v1H2zM2 4h5v1H2zM2 6h3v1H2z"/></svg></button>`;
+function bag(y) { const p = G.player; let h = sortBtn('bag', 158, y - 11); for (let i = 0; i < 27; i++) h += slot(p.inv[i + 9], 'i' + (i + 9), 7 + i % 9 * 18, y + (i / 9 | 0) * 18); for (let i = 0; i < 9; i++) h += slot(p.inv[i], 'i' + i, 7 + i * 18, y + 58, i === p.sel ? 'cur' : ''); return h; }
 // what a slot key points at, for the shared click code. null means it is an ordinary slot.
 function ref(key) {
   const i = +key.slice(1), c = key[0]; if (c === 'x') return { get: () => grid[i], set: v => { grid[i] = v; book.ghost = null; }, accept: () => true }; if (c === 'a') return { get: () => G.player.arm[i], set: v => { G.player.arm[i] = v; if (v) sfx('equip'); }, accept: s => ITEM[s.id].slot === i };
@@ -142,7 +145,7 @@ function lay(r, many) {
 }
 function render() {
   if (!invOpen) return; const p = G.player, ch = chestKey && G.world.chests.get(chestKey); if (ch) mode = { kind: 'chest' }; const v = mode.kind; let h = ''; const pan = (w, t, b, cls = '') => `<div class="pan ${cls}" style="${size(w, t)}">${b}${X()}</div>`;
-  if (v === 'chest') h = pan(176, 168, `<span class="t" style="${at(8, 6)}">Chest</span>${ch.map((s, i) => slot(s, 'c' + i, 7 + i % 9 * 18, 17 + (i / 9 | 0) * 18)).join('')}<span class="t" style="${at(8, 74)}">Inventory</span>${bag(85)}`);
+  if (v === 'chest') h = pan(176, 168, `<span class="t" style="${at(8, 6)}">Chest</span>${sortBtn('box', 146, 5)}${ch.map((s, i) => slot(s, 'c' + i, 7 + i % 9 * 18, 17 + (i / 9 | 0) * 18)).join('')}<span class="t" style="${at(8, 74)}">Inventory</span>${bag(85)}`);
   else if (v === 'furnace') { const f = furnace(); h = pan(176, 166, `<span class="t mid">Furnace</span>${slot(f && f.in, 'f0', 55, 16)}<i class="flame" style="${at(56, 36, 14, 14)}"><i id="fFire"></i></i>${slot(f && f.fuel, 'f1', 55, 52)}<i class="arr long" style="${at(79, 34, 24, 17)}"><i id="fArr"></i></i><div class="s3 res ok" data-k="f2" style="${at(115, 34)}">${inner(f && f.out)}</div><span class="t" style="${at(8, 72)}">Inventory</span>${bag(83)}`); }
   else if (v === 'table') h = (book.on ? bookHTML() : '') + pan(176, 166, `<span class="t" style="${at(29, 6)}">Crafting</span>${gridHTML(29, 16, 3)}${arrow(90, 35)}${resHTML(123, 34)}${bookBtn(5, 34)}<span class="t" style="${at(8, 72)}">Inventory</span>${bag(83)}`, 'main');
   else if (v === 'creative') {
@@ -187,17 +190,17 @@ root.addEventListener('mousedown', e => {
 root.addEventListener('contextmenu', e => e.preventDefault());
 root.addEventListener('mousemove', e => {
   mouse.x = e.clientX; mouse.y = e.clientY; const el = e.target.closest('.s3,.rc,[data-tip2]'); hover = el; tip(el);
-  if (drag && cursorSlot && el && el.dataset.k && !drag.keys.includes(el.dataset.k) && drag.keys.length < cursorSlot.n) { const key = el.dataset.k, r = key[0] === 'g' || key === 'bin' || key === 'f2' ? null : refOf(key), s = r && r.get(); if (r && r.accept(cursorSlot) && !ITEM[cursorSlot.id].dur && (!s || (sameKind(s, cursorSlot) && s.n < maxStack(s.id)))) { drag.keys.push(key); drag.el.push(el); drag.el.forEach(q => q.classList.add('drop')); } }
+  if (drag && cursorSlot && el && el.dataset.k && !drag.keys.includes(el.dataset.k) && drag.keys.length < cursorSlot.n) { const key = el.dataset.k, r = key[0] === 'g' || key === 'bin' || key === 'f2' ? null : refOf(key), s = r && r.get(); if (r && r.accept(cursorSlot) && !ITEM[cursorSlot.id].dur && (!s || (sameKind(s, cursorSlot) && s.n < maxStack(s.id)))) { drag.keys.push(key); drag.el.push(el); drag.el.forEach(q => q.classList.add('drop')); const each = drag.b === 0 ? Math.max(1, Math.floor(cursorSlot.n / drag.keys.length)) : 1; SLOTFX.preview(SLOTFX.shares(drag.keys, cursorSlot.n, each).plan, cursorSlot.id); } }
 });
 root.addEventListener('mouseleave', () => { hover = null; tip(null); });
 addEventListener('mouseup', () => {
-  if (!drag) return; const g = drag; drag = null; if (!invOpen || !cursorSlot) return; if (g.keys.length === 1) { clickSlot(g.keys[0], g.b, false); return; }
+  if (!drag) return; const g = drag; drag = null; SLOTFX.preview(null); if (!invOpen || !cursorSlot) return; if (g.keys.length === 1) { clickSlot(g.keys[0], g.b, false); return; }
   const each = g.b === 0 ? Math.max(1, Math.floor(cursorSlot.n / g.keys.length)) : 1; for (const key of g.keys) { if (!cursorSlot || cursorSlot.n <= 0) break; const r = refOf(key), s = r.get(), room = s ? maxStack(s.id) - s.n : maxStack(cursorSlot.id), n = Math.min(each, room, cursorSlot.n); if (n <= 0) continue; if (s) s.n += n; else r.set({ id: cursorSlot.id, n }); cursorSlot.n -= n; } if (cursorSlot && cursorSlot.n <= 0) cursorSlot = null; sfx('click'); render();
 });
 // double click: collect everything of the same kind onto the pointer
 function gather() { const max = maxStack(cursorSlot.id), take = arr => { for (let i = 0; i < arr.length && cursorSlot.n < max; i++) { const s = arr[i]; if (!sameKind(s, cursorSlot)) continue; const n = Math.min(max - cursorSlot.n, s.n); cursorSlot.n += n; s.n -= n; if (s.n <= 0) arr[i] = null; } }; const ch = chestKey && G.world.chests.get(chestKey); if (ch) take(ch); take(grid); take(G.player.inv); sfx('click'); render(); }
 root.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) { closeInventory(); return; } sfx('press');
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) { closeInventory(); return; } sfx('press'); if (b.dataset.sort) { const c = b.dataset.sort === 'box' && chestKey && G.world.chests.get(chestKey); if (c) tidy(c, 0, 27); else tidy(G.player.inv, 9, 36); render(); return; }
   if (b.dataset.b) { book.tab = b.dataset.b; book.page = 0; } else if (b.dataset.p) book.page += +b.dataset.p; else if (b.id === 'bOnly') { book.only = !book.only; book.page = 0; } else if (b.id === 'bookB') book.on = !book.on; else if (b.dataset.c) { ctab = b.dataset.c; if (ctab === 'find') { render(); $('cFind').focus(); return; } } render();
 });
 root.addEventListener('input', e => { if (e.target.id !== 'cFind') return; find = e.target.value; const at0 = e.target.selectionStart; render(); const i = $('cFind'); i.focus(); i.setSelectionRange(at0, at0); });

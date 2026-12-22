@@ -51,10 +51,12 @@ const post = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 // one question at a time; the answer is the next message of that kind, or a refusal
 function ask(m, kind) { return new Promise((ok, no) => { if (!ws || ws.readyState !== 1) { no(new Error('Not connected.')); return; } if (job) { job.no(new Error('Cancelled.')); clearTimeout(job.t); } const j = job = { kind, ok, no, t: setTimeout(() => { if (job === j) { job = null; no(new Error('The server did not answer.')); } }, 12000) }; post(m); }); }
 const relay = (to, m, loose) => { if (ws && ws.readyState === 1 && !(loose && ws.bufferedAmount > 90000)) ws.send((loose ? '~' : '>') + to + '|' + JSON.stringify(m)); };
+let lag = -1;   // milliseconds to the server and back
 function hear(m) {
+  if (m.t === 'pong') { const d = performance.now() - m.c; if (d >= 0) lag = lag < 0 ? d : lag * .6 + d * .4; return; }
   if (job && (m.t === job.kind || m.t === 'no') && !(m.t === 'skin' && !m.me)) { const j = job; job = null; clearTimeout(j.t); if (m.t === 'no') { j.no(new Error(m.why)); return; } j.ok(m); if (m.t !== 'skin') return; }
   if (m.t === 'came') SHARE.came(m); else if (m.t === 'left') SHARE.left(m.id, m.name); else if (m.t === 'say') { say(`<${m.name}> ${m.text}`); sfx('click'); }
-  else if (m.t === 'skin') { if (!m.me) SHARE.meet(m); } else if (m.t === 'wait') wait(m.why); else if (m.t === 'back') { SHARE.guest({ me: SHARE.me, host: m.host.id, members: [m.host] }); }
+  else if (m.t === 'skin') { if (!m.me) SHARE.meet(m); } else if (m.t === 'wait') wait(m.why); else if (m.t === 'back') { SHARE.guest({ me: SHARE.me, host: m.host, members: m.members }); }
   else if (m.t === 'shut') { if (m.final) { wanted = false; me = null; } joined = ''; opened = null; ended(m.why); }
 }
 function entered(m) { me = { id: m.id, name: m.name, skin: m.skin, slim: m.slim }; if (m.token) store(KEY, saved = { name: m.name, token: m.token, at: base }); wanted = true; tries = 0; chip(); }
@@ -94,7 +96,7 @@ function tidy(img) {
   let slim = H === 64; for (let j = 20; j < 32 && slim; j++) if (A[(j * 64 + 54) * 4 + 3] > 10) slim = false; for (const [X, Y, w0, h0] of [[0, 0, 32, 16], [0, 16, 64, 16], [16, 48, 32, 16]]) for (let j = Y; j < Y + h0; j++) for (let i = X; i < X + w0; i++) if (A[(j * 64 + i) * 4 + 3] > 0) A[(j * 64 + i) * 4 + 3] = 255;
   x.putImageData(d, 0, 0); return { canvas: c, slim };
 }
-function skinFor(p) { if (!p.skin) return Promise.resolve(null); const k = p.name.toLowerCase() + p.skin + p.slim; if (!cache.has(k)) cache.set(k, picture(`${base}/skin/${p.name.toLowerCase()}.png?v=${p.skin}`).then(i => GAME3D.makeSkin(tidy(i).canvas, p.slim)).catch(e => { console.error(e); cache.delete(k); return null; })); return cache.get(k); }
+function skinFor(p) { if (!p.skin) return Promise.resolve(null); const k = p.name.toLowerCase() + p.skin + p.slim; if (!cache.has(k)) cache.set(k, picture(`${base}/skin/${p.name.toLowerCase()}.png?v=${p.skin}`).then(i => { const c = tidy(i).canvas, k = GAME3D.makeSkin(c, p.slim); k.face = c; return k; }).catch(e => { console.error(e); cache.delete(k); return null; })); return cache.get(k); }
 let own = null; try { own = JSON.parse(localStorage.getItem(SKINKEY) || 'null'); } catch (e) { }   // { url, slim }
 let face = null;
 async function wear(skin) { own = skin; store(SKINKEY, skin); if (!GAME3D) return; if (!skin) { GAME3D.mySkin = null; face = null; } else try { const c = tidy(await picture(skin.url)).canvas; GAME3D.mySkin = GAME3D.makeSkin(c, skin.slim); face = c; } catch (e) { own = null; store(SKINKEY, null); GAME3D.mySkin = null; face = null; } chip(); }
@@ -105,8 +107,18 @@ async function share() { if (!me || !ws) return; const m = await ask({ t: 'skin'
 // ---------------------------------------------------------------------
 const showing = id => $(id).classList.contains('show'), only = id => { hideAll(); $(id).classList.add('show'); };
 const note = (t, id = 'multiNote') => { $(id).textContent = t || ''; };
+// the head of a skin, front side with its hat; without a skin it is Chase
+function drawFace(cv, f) { const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 8, 8); if (f) { x.drawImage(f, 8, 8, 8, 8, 0, 0, 8, 8); x.drawImage(f, 40, 8, 8, 8, 0, 0, 8, 8); return; } for (const [c, l] of [['#eebb8b', [[0, 0, 8, 8]]], ['#5c3a1d', [[0, 0, 8, 3], [0, 3, 1, 2], [7, 3, 1, 2]]], ['#fff', [[1, 4, 2, 1], [5, 4, 2, 1]]], ['#2f62bd', [[2, 4, 1, 1], [5, 4, 1, 1]]], ['#a5604a', [[3, 6, 2, 1]]]]) { x.fillStyle = c; for (const r of l) x.fillRect(...r); } }
+// five bars for the connection, like a phone: fewer and redder when slower
+function bars(ms) { const n = ms < 0 ? 0 : ms < 90 ? 5 : ms < 170 ? 4 : ms < 300 ? 3 : ms < 600 ? 2 : 1, c = n > 3 ? '#5fe04a' : n === 3 ? '#e6d440' : '#ff5a43'; return `<svg class="lag" viewBox="0 0 10 8" shape-rendering="crispEdges" role="img" aria-label="${ms < 0 ? 'Lag unknown' : Math.round(ms) + ' milliseconds'}">${[0, 1, 2, 3, 4].map(i => `<path fill="#111" d="M${i * 2} ${6 - i}h2v${i + 2}h-2z"/><path fill="${i < n ? c : '#4a4a4a'}" d="M${i * 2} ${6 - i}h1v${i + 1}h-1z"/>`).join('')}</svg>`; }
+// one line of the player list: head, name, connection
+function member(name, f, ms, host) { const d = document.createElement('div'), c = document.createElement('canvas'), s = document.createElement('span'); d.className = 'who'; c.width = c.height = 8; drawFace(c, f); s.textContent = name; d.append(c, s); if (host) { const h = document.createElement('i'); h.textContent = 'host'; d.append(h); } d.insertAdjacentHTML('beforeend', bars(ms)); return d; }
+const roster = () => [{ id: SHARE.me, name: me ? me.name : 'You', face, ms: lag }, ...[...PLAYERS3.list].map(o => ({ id: o.id, name: o.name, face: o.skin && o.skin.face, ms: o.lag, o }))].sort((a, b) => (b.id === SHARE.hostId) - (a.id === SHARE.hostId) || a.name.localeCompare(b.name));
+// hold Tab: who is here
+let tabT = 0;
+function tabList(on) { const box = $('tabList'); clearInterval(tabT); if (!on || !SHARE.role || SHARE.loading) { box.classList.remove('show'); return; } const draw = () => { const l = $('tabRows'); l.textContent = ''; for (const q of roster()) l.append(member(q.name, q.face, q.ms, q.id === SHARE.hostId)); l.classList.toggle('two', l.children.length > 6); }; $('tabName').textContent = G.remote ? G.remote.name : CUR ? CUR.name : ''; draw(); box.classList.add('show'); tabT = setInterval(draw, 500); }
 function chip() { // the button with your name and face on the title screen
-  const e = $('meChip'); $('btnMulti').hidden = !up; e.hidden = !GAME3D; e.querySelector('span').textContent = me ? me.name : saved && up ? saved.name : 'Skin'; const x = e.querySelector('canvas').getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 8, 8); if (face) { x.drawImage(face, 8, 8, 8, 8, 0, 0, 8, 8); x.drawImage(face, 40, 8, 8, 8, 0, 0, 8, 8); } else { x.fillStyle = '#eebb8b'; x.fillRect(0, 0, 8, 8); x.fillStyle = '#5c3a1d'; x.fillRect(0, 0, 8, 3); x.fillRect(0, 3, 1, 2); x.fillRect(7, 3, 1, 2); x.fillStyle = '#fff'; x.fillRect(1, 4, 2, 1); x.fillRect(5, 4, 2, 1); x.fillStyle = '#2f62bd'; x.fillRect(2, 4, 1, 1); x.fillRect(5, 4, 1, 1); }
+  const e = $('meChip'); $('btnMulti').hidden = !up; e.hidden = !GAME3D; e.querySelector('span').textContent = me ? me.name : saved && up ? saved.name : 'Skin'; drawFace(e.querySelector('canvas'), face);
   $('btnShare').hidden = !(up && G && G.is3D && !G.isTitle && SHARE.role !== 'guest'); $('btnShare').textContent = SHARE.role === 'host' ? 'Close to Friends' : 'Open to Friends';
 }
 let mode = 'new', after = null;
@@ -134,14 +146,14 @@ function skinScreen(then) { leave = then || enterTitleMenu; trying = own; only('
 async function paint() { let k = null; if (trying) k = GAME3D.makeSkin(tidy(await picture(trying.url)).canvas, trying.slim); if (!showing('skin')) { GAME3D.freeSkin(k); return; } const o = shown; shown = k; GAME3D.figure = { canvas: $('skinCv'), skin: k }; GAME3D.freeSkin(o); $('skinArms').hidden = !trying; $('skinArms').textContent = 'Arms: ' + (trying && trying.slim ? 'Slim' : 'Classic'); $('skinOff').hidden = !trying; }
 async function pickSkin(file) { if (!file) return; try { if (file.size > 300000) throw new Error('That file is too big for a skin.'); const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('That file could not be read.')); r.readAsDataURL(file); }), t = tidy(await picture(url)); trying = { url: t.canvas.toDataURL('image/png'), slim: t.slim }; note('', 'skinNote'); paint(); } catch (e) { note(e.message, 'skinNote'); } }
 async function skinDone() { const same = JSON.stringify(trying) === JSON.stringify(own); if (!same) { await wear(trying); try { await share(); } catch (e) { note(e.message, 'skinNote'); return; } } GAME3D.figure = null; GAME3D.freeSkin(shown); shown = null; const f = leave; leave = null; f(); }
-function people(box) { box.textContent = ''; if (!SHARE.role) return; for (const o of PLAYERS3.list) box.append(SHARE.role === 'host' ? row(o.name, '', 'Remove', () => { post({ t: 'kick', id: o.id }); setTimeout(() => people(box), 400); }) : (e => { e.className = 'mrow'; e.textContent = o.name; return e; })(document.createElement('div'))); if (!box.children.length) { const p = document.createElement('p'); p.className = 'soft'; p.textContent = `Nobody is here yet. Friends join by typing “${me ? me.name : ''}”.`; box.append(p); } }
+function people(box) { box.textContent = ''; if (!SHARE.role) return; for (const q of roster()) { const d = member(q.name, q.face, q.ms, q.id === SHARE.hostId); d.classList.add('mrow'); if (q.o && SHARE.role === 'host') { const b = document.createElement('button'); b.type = 'button'; b.className = 'bt'; b.textContent = 'Remove'; b.onclick = () => { post({ t: 'kick', id: q.id }); setTimeout(() => people(box), 400); }; d.append(b); } if (q.o || PLAYERS3.count) box.append(d); } if (!box.children.length) { const p = document.createElement('p'); p.className = 'soft'; p.textContent = `Nobody is here yet. Friends join by typing “${me ? me.name : ''}”.`; box.append(p); } }
 
 // ---------------------------------------------------------------------
 //  Start-up
 // ---------------------------------------------------------------------
 async function start() {
   if (own) await wear(own); chip(); const first = await look(); chip(); if (first && GAME3D) { if (!saved) { if (STATE === 'title' && showing('titleScreen')) account(); } else resume().then(() => { chip(); if (!own) fetchOwn(); }).catch(() => { chip(); if (!saved && STATE === 'title' && showing('titleScreen')) account(); }); }
-  setInterval(async () => { if (STATE !== 'title' && !(STATE === 'paused' && !SHARE.role)) return; if (document.hidden || (ws && ws.readyState === 1)) return; const was = up; await look(); if (was !== up) chip(); }, 12000); setInterval(() => post({ t: 'ping' }), 15000);
+  setInterval(async () => { if (STATE !== 'title' && !(STATE === 'paused' && !SHARE.role)) return; if (document.hidden || (ws && ws.readyState === 1)) return; const was = up; await look(); if (was !== up) chip(); }, 12000); let beats = 0; setInterval(() => { if (SHARE.role || beats++ % 5 === 0) post({ t: 'ping', c: performance.now() }); }, 2500);
 }
 $('btnMulti').onclick = () => { initAudio(); showMulti(); }; $('meChip').onclick = () => { initAudio(); skinScreen(); };
 for (const b of document.querySelectorAll('#acTabs button')) b.onclick = () => tab(b.dataset.m); $('acForm').onsubmit = e => { e.preventDefault(); submit(); };
@@ -150,5 +162,5 @@ $('skinFile').onchange = e => { pickSkin(e.target.files[0]); e.target.value = ''
 $('skin').addEventListener('dragover', e => e.preventDefault()); $('skin').addEventListener('drop', e => { e.preventDefault(); pickSkin(e.dataTransfer.files[0]); });
 $('btnShare').onclick = async () => { if (SHARE.role === 'host') close(); else { if (!me && !saved) { toast('Create an account first: Multiplayer on the title screen', '#fca5a5', 4); return; } try { await open(); } catch (e) { say(e.message, 'bad'); $('pauseNet').textContent = e.message; } } chip(); people($('pausePeople')); };
 $('netQuit').onclick = () => { wanted = !!saved; close(); wait(''); leaveWorld(); };
-return { start, relay, post, ask, close, skinFor, open, chip, people, showMulti, skinScreen, account, join, wear, tidy, derive, sha: s => hex(sha(bytes(s))), get up() { return up; }, get name() { return me ? me.name : 'You'; }, get me() { return me; }, get online() { return !!(ws && ws.readyState === 1); }, get hostNext() { const h = hostNext; hostNext = false; return h; }, drop() { if (ws) ws.close(); } };
+return { wait, tabList, get lag() { return lag; }, start, relay, post, ask, close, skinFor, open, chip, people, showMulti, skinScreen, account, join, wear, tidy, derive, sha: s => hex(sha(bytes(s))), get up() { return up; }, get name() { return me ? me.name : 'You'; }, get me() { return me; }, get online() { return !!(ws && ws.readyState === 1); }, get hostNext() { const h = hostNext; hostNext = false; return h; }, drop() { if (ws) ws.close(); } };
 })();

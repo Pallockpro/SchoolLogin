@@ -480,17 +480,17 @@ function nearStations() {
   return st;
 }
 function openInventory(ck) {
-  if (STATE !== 'playing' || !G.player.alive) return; TINV.reset();
+  if (STATE !== 'playing' || !G.player.alive) return; TINV.reset(); SLOTFX.reset();
   invOpen = true; chestKey = ck || null; $('craftCol').parentElement.classList.toggle('chestOpen', !!ck); releaseTouch(); mouse.l = mouse.r = false; G.player.mine.p = 0;
   if (G.is3D) { GAME3D.unlock(); GUI3.open(); } else { elInv.classList.add('show'); renderInventory(); }
-  sfx(ck ? 'chest' : 'click');
+  if (!(ck && G.is3D)) sfx(ck ? 'chest' : 'click');
   if (ck && G.dim === 'over') {
     const v = G.world.villages.find(v => v.elderChest && v.elderChest[0] + ',' + v.elderChest[1] === ck);
     if (v && !v.looted) { v.looted = true; }
   }
 }
 function closeInventory(silent) {
-  if (!invOpen) return; TINV.reset(); SHARE.closed();
+  if (!invOpen) return; TINV.reset(); SLOTFX.reset(); SHARE.closed();
   invOpen = false; elInv.classList.remove('show'); if (GAME3D) GUI3.close(); elTip.style.display = 'none';
   if (cursorSlot && G && G.player && G.is3D) { const left = stow(G.player.inv, cursorSlot, INV_ORDER); if (left > 0) GAME3D.throwItem(Object.assign({}, cursorSlot, { n: left })); cursorSlot = null; }
   if (cursorSlot && G) { const left = stow(G.player.inv, cursorSlot, INV_ORDER); if (left > 0) G.drops.push(new Drop(G.player.cx, G.player.y + .5, Object.assign({}, cursorSlot, { n: left }), G.player.face * 3, -3)); cursorSlot = null; }
@@ -577,7 +577,7 @@ function clickSlot(k, btn, shift) {
     renderInventory(); sfx('click'); return;
   }
   const ref = slotRef(k); const s = ref.get(), cur = cursorSlot;
-  if (shift && s && !cur) { quickMove(k, ref, s); renderInventory(); sfx('click'); return; }
+  if (shift && s && !cur) { SLOTFX.source(k); quickMove(k, ref, s); renderInventory(); sfx('click'); return; }
   if (btn === 0) {
     if (!cur) { if (s) { cursorSlot = s; ref.set(null); } }
     else if (!s) { if (ref.accept(cur)) { ref.set(cur); cursorSlot = null; } }
