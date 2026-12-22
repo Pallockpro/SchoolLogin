@@ -60,9 +60,9 @@ function toastBox(ic, head, text, kind = '') {
 }
 const pop = g => toastBox(g.ic, MAIN.includes(g) ? 'Goal complete!' : 'Extra complete!', g.t, MAIN.includes(g) ? '' : 'extra');
 // the place to go for the current goal
-let tw = 0, tCache = null;
+let tw = 0, tCache = null, tGoal = null;
 function target() {
-  if (!on3()) { return null; } const g = current(), n = performance.now(); if (n > tw) { tw = n + 700; tCache = null; const b = G.world.beacon;
+  if (!on3()) { return null; } const g = current(), n = performance.now(); if (n > tw || g !== tGoal) { tw = n + 700; tGoal = g; tCache = null; const b = G.world.beacon;
     if (g && g.go === 'tower') { const t = GAME3D.nextTower(); if (t) tCache = { x: t.x + .5, y: t.y + 15, z: t.z + .5, beam: true, n: 'Ruin tower', c: '#ffc94a' }; } else if (g && g.go === 'beacon') tCache = { x: b.x + .5, y: b.y + 3, z: b.z + .5, n: 'Sky Beacon', c: '#7fe9ff' }; } return tCache;
 }
 

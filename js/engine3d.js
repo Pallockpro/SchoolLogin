@@ -1098,7 +1098,7 @@ function hand3d(p, dt, asp, E, R, U, d) {
     const tool = kind === 'tool', bow = kind === 'bow', b = smooth(h.bow), full = h.bow > .97 ? 1 : 0, kick = h.k === 'shoot' && h.t < 1 ? Math.sin(Math.PI * Math.min(1, h.t * 2.2)) * Math.pow(1 - h.t, 1.5) : 0;
     const M = bow ? mMul(mT(lerp(nx + bx, .16, b) + full * Math.sin(T3 * 41) * .003, lerp(-.30, -.13, b) + by * (1 - b * .6) + full * Math.sin(T3 * 53) * .003, lerp(-.92, -.70, b) - kick * .16), mMul(mY(lerp(2.42, 1.98, b)), mMul(mX(-(1 - up) * .5), mZ(Math.PI / 4 + lerp(.16, .02, b) - kick * .22))))
       : mMul(base, tool ? mMul(mT(-.06, .14, 0), mMul(mY(Math.PI - .55), mMul(mX(-.12), mZ(.42)))) : mMul(mT(.0, .06, -.04), mMul(mY(-.3), mZ(.08))));
-    icon(M, bow ? bowPic(h.bow) : cur, tool ? .54 : bow ? .70 : .38);
+    icon(M, bow ? bowPic(p.bow > 0 ? h.bow : 0) : cur, tool ? .54 : bow ? .70 : .38);
   }
   flushC(wHd); flushE();
   if (!cur) { // shoulder off screen at the lower right, fist towards the middle; roll shows the top and inner side
