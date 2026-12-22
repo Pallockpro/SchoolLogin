@@ -125,7 +125,7 @@ const seat = (b, o) => { b.rider = o; b.x = o.x; b.y = o.y - .1; b.z = o.z; b.ya
 const clock = new Playback(100), beasts = new Map(), floats = new Map(), bits = new Map(); let lids = [];
 function onCreatures(m) {
   clock.hear(m.s); lids = Array.isArray(m.o) ? m.o : []; const l = m.l, got = new Set(), N = net();
-  for (let i = 0; i < l.length; i += 10) { const [id, kind, x, y, z, yaw, hp, f, hy, nod] = l.slice(i, i + 10); got.add(id); let b = beasts.get(id); if (!b) { b = N.mob(KINDS[kind], x, y, z, hp); Object.assign(b, { nid: id, yaw, snaps: [], hp }); beasts.set(id, b); } b.snaps.push({ at: m.s, x, y, z, yaw }); if (b.snaps.length > 12) b.snaps.shift(); if (f & 1 && b.hurtT <= 0) { b.hurtT = .35; if (hp < b.hp) sfxAt(N.nearMe(x, y, z), b.d.hostile ? 'hit' : 'hitSoft'); } if (f & 2 && !b.dying) { b.dying = .001; sfxAt(N.nearMe(x, y, z), b.d.hostile ? 'mobDie' : 'hitSoft'); } b.lit = !!(f & 4); b.onGround = !!(f & 8); b.burning = !!(f & 16); b.hp = hp; b.hyT = hy; b.nodT = nod; }
+  for (let i = 0; i < l.length; i += 10) { const [id, kind, x, y, z, yaw, hp, f, hy, nod] = l.slice(i, i + 10); got.add(id); let b = beasts.get(id); if (!b) { b = N.mob(KINDS[kind], x, y, z, hp); Object.assign(b, { nid: id, yaw, snaps: [], hp }); beasts.set(id, b); } b.snaps.push({ at: m.s, x, y, z, yaw }); if (b.snaps.length > 12) b.snaps.shift(); if (f & 1 && b.hurtT <= 0) { b.hurtT = .35; if (hp < b.hp) { const d = N.nearMe(x, y, z); sfxAt(d, 'thump'); sfxAt(d, 'cry', b.type); } } if (f & 2 && !b.dying) { b.dying = .001; sfxAt(N.nearMe(x, y, z), 'cry', b.type + '!'); } b.lit = !!(f & 4); b.onGround = !!(f & 8); b.burning = !!(f & 16); b.hp = hp; b.hyT = hy; b.nodT = nod; }
   for (const [id, b] of beasts) if (!got.has(id)) { if (!b.dying) b.dead = true; if (b.dying || b.dead) beasts.delete(id); } G.mobs = G.mobs.filter(q => q.dying && !beasts.has(q.nid)).concat([...beasts.values()]);
   got.clear(); for (let i = 0; i < m.b.length; i += 5) { const [id, x, y, z, yaw] = m.b.slice(i, i + 5); got.add(id); let b = floats.get(id); if (!b) { b = N.newBoat(x, y, z, yaw); b.nid = id; b.snaps = []; floats.set(id, b); } if (b !== G.player.boat) { b.snaps.push({ at: m.s, x, y, z, yaw }); if (b.snaps.length > 12) b.snaps.shift(); } else b.snaps.length = 0; }
   for (const [id, b] of floats) if (!got.has(id)) { b.dead = true; floats.delete(id); } G.boats = [...floats.values()];
@@ -146,7 +146,7 @@ function things(dt) { for (const d of G.drops) { d.age += dt; d.a += dt * 1.8; c
 //  Arrows: everyone sees them fly, the host decides what they hit
 // ---------------------------------------------------------------------
 let shots = 0;
-function arrow(a) { if (!role) return; const p = [a.x, a.y, a.z, a.vx, a.vy, a.vz].map(v => Math.round(v * 1000) / 1000); if (role === 'guest') { a.ghost = true; a.c = ++shots; tell({ t: 'arw', p, dmg: a.dmg, c: a.c }); } else all({ t: 'a', n: nid(a), p, m: a.mob ? 1 : 0, by: a.by || me, c: a.c || 0 }); }
+function arrow(a) { if (!role) return; const p = [a.x, a.y, a.z, a.vx, a.vy, a.vz].map(v => Math.round(v * 1000) / 1000); if (role === 'guest') { a.ghost = true; a.c = ++shots; tell({ t: 'arw', p, dmg: a.dmg, c: a.c, k: a.crit ? 1 : 0 }); } else all({ t: 'a', n: nid(a), p, m: a.mob ? 1 : 0, k: a.crit ? 1 : 0, by: a.by || me, c: a.c || 0 }); }
 function landed(a) { if (role === 'host' && a.nid) all({ t: 'ax', n: a.nid }); }
 
 // ---------------------------------------------------------------------
@@ -177,21 +177,21 @@ function dawn() { const slept = G.sleeping; clearTimeout(bedT); wake(); if (slep
 const HOST = {   // from a guest, o is who
   brk(o, m) { if (xyz(m) && near(o, m.x, m.y, m.z, 12) && !net().breakFor(o.id, m.x, m.y, m.z, m.h)) send(o.id, { t: 'b', l: [m.x, m.y, m.z, net().get(m.x, m.y, m.z)] }); }, set: guestBuilds, look: hostLook, unlook: (o, m) => hostUnlook(o.id, m.k), op: hostOp,
   atk(o, m) { const b = G.mobs.find(q => q.nid === m.n); if (b && near(o, b.x, b.y, b.z, 9)) net().hurtMob(b, clamp(+m.dmg || 0, 0, 40), +m.dx || 0, +m.dz || 1, clamp(+m.kb || 7, 0, 12), o.id); },
-  arw(o, m) { if (!Array.isArray(m.p) || !m.p.every(Number.isFinite)) return; const [x, y, z, vx, vy, vz] = m.p, a = { x, y, z, vx, vy, vz, dmg: clamp(+m.dmg || 1, 1, 12), t: 0, by: o.id, c: m.c | 0 }; G.proj.push(a); arrow(a); sfxAt(net().nearMe(x, y, z), 'bow', .8); },
+  arw(o, m) { if (!Array.isArray(m.p) || !m.p.every(Number.isFinite)) return; const [x, y, z, vx, vy, vz] = m.p, a = { x, y, z, vx, vy, vz, dmg: clamp(+m.dmg || 1, 1, 12), t: 0, by: o.id, c: m.c | 0, crit: !!m.k }; G.proj.push(a); arrow(a); sfxAt(net().nearMe(x, y, z), 'bow', .8); },
   drop(o, m) { const s = clean(m.s); if (s && Array.isArray(m.p) && m.p.every(Number.isFinite)) net().drop(m.p[0], m.p[1], m.p[2], s, m.p[3], m.p[4], m.p[5], clamp(+m.w || .4, .2, 3)); },
   bag(o, m) { if (m.b && m.b.p && Array.isArray(m.b.p.inv)) net().W.folk.set(o.name.toLowerCase(), m.b); }, bput(o, m) { if (Array.isArray(m.p) && m.p.every(Number.isFinite) && G.boats.length < 60) G.boats.push(net().newBoat(...m.p)); }, hitb(o, m) { const b = G.boats.find(q => q.nid === m.n); if (b) net().hitBoat(b); },
   shard() { if (G.shards < 3) { shards(G.shards + 1); net().shardFx(); } }, bed(o, m) { m.on ? sleepers.add(o.id) : sleepers.delete(o.id); },
 };
 const GUEST = {   // from the host
   b(m) { for (let i = 0; i < m.l.length; i += 4) put(m.l[i], m.l[i + 1], m.l[i + 2], m.l[i + 3]); }, m: onCreatures, d: onItems, box: onBox, give: m => gain(m.s), hurt: m => GAME3D.hurt(m.dmg, m.why, m.dx, m.dz), kill(m) { G.stats.kills++; GOALS3.on('kill', m.k); }, boom: m => net().boomFx(m.x, m.y, m.z),
-  fx(m) { if (m.by === me) return; const N = net(), d = N.nearMe(m.x, m.y, m.z); if (d < 24) { N.crumbs(m.x, m.y, m.z, m.id, 26); sfxAt(d, 'break', N.matOf(m.id)); } }, a(m) { if (m.by === me) { const g = G.proj.find(q => q.ghost && q.c === m.c && !q.nid); if (g) { g.nid = m.n; return; } } const [x, y, z, vx, vy, vz] = m.p; G.proj.push({ x, y, z, vx, vy, vz, t: 0, ghost: true, nid: m.n, mob: !!m.m }); sfxAt(net().nearMe(x, y, z), 'bow', .8); },
+  fx(m) { if (m.by === me) return; const N = net(), d = N.nearMe(m.x, m.y, m.z); if (d < 24) { N.crumbs(m.x, m.y, m.z, m.id, 26); sfxAt(d, 'break', N.matOf(m.id)); } }, a(m) { if (m.by === me) { const g = G.proj.find(q => q.ghost && q.c === m.c && !q.nid); if (g) { g.nid = m.n; return; } } const [x, y, z, vx, vy, vz] = m.p; G.proj.push({ x, y, z, vx, vy, vz, t: 0, ghost: true, nid: m.n, mob: !!m.m, crit: !!m.k }); sfxAt(net().nearMe(x, y, z), 'bow', .8); },
   ax(m) { const a = G.proj.find(q => q.nid === m.n); if (a) a.dead = true; }, c(m) { const d = m.time - G.time; G.time = Math.abs(d) > .003 && Math.abs(d) < .997 ? m.time : G.time + (Math.abs(d) < .5 ? d * .3 : 0); G.dayCount = m.day; if (!!m.mode !== !!G.creative) { G.creative = !!m.mode; if (!G.creative) G.player.fly = false; toast(`Game mode: ${G.creative ? 'Creative' : 'Survival'}`, '#a5f3fc', 3); } if (m.sh > G.shards) { G.shards = m.sh; } },
   sh(m) { G.shards = m.n; net().shardFx(); }, dawn(m) { G.time = m.time; G.dayCount = m.day; dawn(); }, loot(m) { for (const k of m.l) if (!box || box.k !== k) net().W.chests.set(k, []); },
 };
 let waiting = null;   // messages that came before the world was ready
 function take(from, m) {
   if (m.t === 'me') { PLAYERS3.heard(from, m); return; } if (m.t === 'world' && from === hostId) { arrive(m); return; } if (waiting) { if (from === hostId) waiting.push(m); return; } if (!role || !G || !G.is3D) return;
-  const o = PLAYERS3.get(from); if (m.t === 'hit') { if (o) GAME3D.hurt(clamp(+m.dmg || 0, 0, 25), o.name, +m.dx || 0, +m.dz || 0); return; } if (m.t === 'sys') { if (o) say(String(m.x).slice(0, 120), 'sys'); return; }
+  const o = PLAYERS3.get(from); if (m.t === 'hit') { if (o) GAME3D.hurt(clamp(+m.dmg || 0, 0, 25), o.name, +m.dx || 0, +m.dz || 0); return; } if (m.t === 'crit' && Array.isArray(m.p) && m.p.every(Number.isFinite)) { net().critFx(...m.p); sfxAt(net().nearMe(m.p[0], m.p[1], m.p[2]), 'crit'); return; } if (m.t === 'ouch') { if (o && ['ouch', 'fallS', 'fallB'].includes(m.k)) { o.hurtT = .3; sfxAt(net().nearMe(o.x, o.y, o.z), m.k); } return; } if (m.t === 'sys') { if (o) say(String(m.x).slice(0, 120), 'sys'); return; }
   const f = role === 'host' ? o && o.seen && Object.hasOwn(HOST, m.t) && HOST[m.t] : from === hostId && Object.hasOwn(GUEST, m.t) && GUEST[m.t]; if (f) role === 'host' ? f(o, m) : f(m);
 }
 
@@ -226,7 +226,7 @@ return {
   get role() { return role; }, get me() { return me; }, get hostId() { return hostId; }, get lids() { return role === 'host' ? [...viewers.keys()].filter(k => net().W.chests.get(k)) : lids; },   // chests that others have open get loading() { return !!waiting; },
   block, used(id) { if (role === 'guest') used.push(id); }, brk(x, y, z, h) { tell({ t: 'brk', x, y, z, h }); }, fx(x, y, z, id, by) { if (role === 'host') all({ t: 'fx', x, y, z, id, by: by || me }); }, boom(x, y, z) { if (role === 'host') all({ t: 'boom', x, y, z }); },
   tell, to, take, tick, look, gone, check, closed, creatures, things, simmer, arrow, landed, bed, shards, started, farewell, host, guest, stop, came, left, meet,
-  hurt(o, dmg, why, dx, dz) { send(o.id, { t: 'hurt', dmg, why, dx, dz }); }, hit(o, dmg, dx, dz) { o.hurtT = .3; sfx('hit'); send(o.id, { t: 'hit', dmg, dx, dz }); }, fits: (o, id) => o.room === 1 || (Array.isArray(o.room) && o.room.includes(id)), nameOf: id => { const o = PLAYERS3.get(id); return o ? o.name : role === 'host' && !id ? NET.name : 'a player'; },
+  hurt(o, dmg, why, dx, dz) { send(o.id, { t: 'hurt', dmg, why, dx, dz }); }, crit(m) { if (role) all({ t: 'crit', p: [r2(m.x), r2(m.y), r2(m.z), m.h] }); }, ouch(k) { if (role) all({ t: 'ouch', k }); }, hit(o, dmg, dx, dz) { o.hurtT = .3; send(o.id, { t: 'hit', dmg, dx, dz }); }, fits: (o, id) => o.room === 1 || (Array.isArray(o.room) && o.room.includes(id)), nameOf: id => { const o = PLAYERS3.get(id); return o ? o.name : role === 'host' && !id ? NET.name : 'a player'; },
   died(why) { if (role) { const x = `${NET.name} was beaten by ${why}`; all({ t: 'sys', x }); say(x, 'sys'); } }, dbg: { viewers, change, get box() { return box; }, clock },
 };
 })();

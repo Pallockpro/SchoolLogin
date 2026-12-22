@@ -2,13 +2,16 @@
 """
 Multiplayer server for Chase's Crafting.
 
-    python server.py                 start it (Python 3.8 or newer, nothing to install)
+    python server.py                 start it (Python 3.8 or newer)
     python server.py --port 25565    use another port on this computer
-    python server.py --cloudflare    also open a free https address (needs "cloudflared")
+    python server.py --local         only for this computer and your own Wi-Fi
+    python server.py --address A:P   use your own tunnel instead (the server hands out the game itself)
     python server.py --forget NAME   let NAME choose a new password
 
-While it runs, open the printed address in a browser. It serves the game itself,
-and the Multiplayer button shows up under Singleplayer. Friends open the same address.
+While it runs, the Multiplayer button shows up on the GitHub page of the game. For that it
+  1. opens a free https address with Cloudflare's program "cloudflared" (it asks before downloading it),
+  2. saves that address in your GitHub repository, in a branch of its own called "server-address",
+     where the page looks it up. GitHub may ask you to log in the first time.
 
 What it does: accounts, Minecraft skins, who is online, who is in whose world, chat,
 and passing messages between the players of one world. The world itself runs in the
@@ -17,12 +20,12 @@ game of whoever opened it, and is saved there.
 Accounts and skins are kept in the folder "server-data" next to this file.
 Passwords never reach this server: the game proves that it knows the password instead.
 """
-import argparse, asyncio, base64, binascii, collections, gzip, hashlib, hmac, json, os, re, secrets, shutil, socket
+import argparse, asyncio, base64, collections, gzip, hashlib, hmac, json, os, platform, re, secrets, shutil, socket
 import struct, subprocess, sys, threading, time, urllib.request, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ADDRESS = "edu-rapids.tun.ply.gg:30623"      # the playit.gg tunnel; change it here or with --address
-PORT = 25565                                 # the local port the tunnel sends people to
+BRANCH = "server-address"                    # where the address of the running server is kept on GitHub
+PORT = 25565
 VERSION = 1
 GAME_FILES = re.compile(r"^(index\.html|(css|js|fonts|audio)/[A-Za-z0-9_./-]+)$")
 MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -556,24 +559,123 @@ def check_tunnel(address):
             why = str(getattr(e, "reason", e)) or type(e).__name__
     log("Friends cannot reach %s yet (%s)." % (url, why))
     log("  - Is the playit.gg program running, and does its tunnel point to 127.0.0.1:%d?" % CONFIG.port)
-    log("  - If it is, playit.gg may only pass real Minecraft traffic on this kind of tunnel. Start this with --cloudflare instead.")
+    log("  - If it is, that tunnel may only pass real Minecraft traffic. Start this without --address instead.")
 
 
-def cloudflare(port):
-    exe = shutil.which("cloudflared")
-    if not exe:
-        log("cloudflared is not installed. Get it from https://developers.cloudflare.com/tunnel/downloads/ and try again.")
-        return
-    proc = subprocess.Popen([exe, "tunnel", "--url", "http://127.0.0.1:%d" % port], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    CONFIG.children.append(proc)
-    for line in proc.stdout:
-        m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
-        if m:
-            log("Friends can also open:  %s  (a new address every time you start)" % m.group(0))
-            break
-    for line in proc.stdout:   # keep reading, or cloudflared stops when its output is full
-        pass
-    log("cloudflared stopped.")
+# ---- a free https address, so that the GitHub page may talk to this server
+def cloudflared(folder):
+    """Finds Cloudflare's tunnel program, or downloads it after asking."""
+    exe = "cloudflared.exe" if os.name == "nt" else "cloudflared"
+    mine = os.path.join(folder, exe)
+    found = shutil.which("cloudflared") or (mine if os.path.exists(mine) else None)
+    if found:
+        return found
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    asset = "windows-amd64.exe" if os.name == "nt" else "linux-arm64" if arm else "linux-amd64" if sys.platform.startswith("linux") else None
+    if not asset:
+        print("Install cloudflared first:  brew install cloudflared")
+        return None
+    url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-" + asset
+    print("\n  Friends reach your server through Cloudflare's free program \"cloudflared\". It is not on this computer yet.")
+    print("  Download it now? About 55 MB, from %s" % url)
+    print("  Type y and press Enter to download, or n to play on your own Wi-Fi only: ", end="", flush=True)
+    try:
+        if input().strip().lower() not in ("y", "yes"):
+            return None
+    except EOFError:
+        print()
+        return None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "chases-crafting-server"}), timeout=30) as r, open(mine + ".part", "wb") as f:
+            size, got, shown = int(r.headers.get("Content-Length") or 0), 0, -1
+            while True:
+                block = r.read(1 << 18)
+                if not block:
+                    break
+                f.write(block)
+                got += len(block)
+                if size and got * 10 // size != shown:
+                    shown = got * 10 // size
+                    print("  %d%%" % (shown * 10), flush=True)
+        if size and got != size:
+            raise OSError("the download stopped early")
+        os.chmod(mine + ".part", 0o755)
+        os.replace(mine + ".part", mine)
+        return mine
+    except OSError as e:
+        print("  The download did not work: %s" % e)
+        return None
+
+
+def publish(address):
+    """Puts {"url": ...} into its own branch on GitHub. Your files and the main branch are not touched."""
+    git = shutil.which("git")
+    if not git or not os.path.isdir(os.path.join(HERE, ".git")):
+        return None, "this folder was not made with git clone"
+    who = "Chase's Crafting server", "server@localhost"
+    env = dict(os.environ, GIT_AUTHOR_NAME=who[0], GIT_AUTHOR_EMAIL=who[1], GIT_COMMITTER_NAME=who[0], GIT_COMMITTER_EMAIL=who[1])
+
+    def run(*a, data=b"", seconds=20):
+        q = subprocess.run([git, "-C", HERE] + list(a), input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=seconds)
+        if q.returncode:
+            raise OSError((q.stderr.decode(errors="replace").strip().splitlines() or ["git failed"])[-1])
+        return q.stdout.decode(errors="replace").strip()
+    try:
+        m = re.search(r"github\.com[:/]+([^/]+)/([^/]+?)(\.git)?/?$", run("remote", "get-url", "origin"))
+        page = "https://%s.github.io/%s/" % (m.group(1).lower(), m.group(2)) if m else None
+        blob = run("hash-object", "-w", "--stdin", data=json.dumps({"url": address, "since": int(time.time())}).encode())
+        tree = run("mktree", data=("100644 blob %s\tserver.json\n" % blob).encode())
+        commit = run("commit-tree", tree, "-m", "Address of the running server")
+        run("push", "--quiet", "--force", "origin", "%s:refs/heads/%s" % (commit, BRANCH), seconds=240)   # time enough to log in
+        return page, None
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, str(e)
+
+
+def open_to_friends(exe, port):
+    """Runs the tunnel for as long as the server is on. A tunnel that breaks is opened again, with a new address."""
+    while True:
+        try:
+            proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:%d" % port], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as e:
+            log("cloudflared does not start: %s" % e)
+            return
+        CONFIG.children.append(proc)
+        last = ""
+        for line in proc.stdout:
+            line = line.decode(errors="replace").strip()
+            last = line or last
+            m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+            if m:
+                threading.Thread(target=announce, args=(m.group(0),), daemon=True).start()
+                break
+        for line in proc.stdout:   # keep reading, or it stops when its output is full
+            pass
+        if CONFIG.stopping:
+            return
+        log("The connection to Cloudflare ended (%s). Trying again in 10 seconds." % (last[-120:] or "no reason given"))
+        time.sleep(10)
+
+
+def announce(address):
+    for _ in range(12):       # a new address takes a few seconds until it works
+        time.sleep(4)
+        try:
+            if json.loads(fetch(address + "/api/status", 8)).get("game") == "chases-crafting":
+                break
+        except Exception:
+            pass
+    else:
+        log("The new address does not answer yet: " + address)
+    if CONFIG.publish:
+        log("Telling your GitHub page where the server is. If GitHub opens a login window, log in there.")
+        page, why = publish(address)
+        if page:
+            log("READY. You and your friends open:  %s  and press Multiplayer." % page)
+            log("(The button can take a minute to show up. Everybody uses the same page, you too.)")
+            return
+        log("Could not save the address on GitHub: %s" % why)
+    log("Friends can open this instead:  %s  (it changes every time you start)" % address)
 
 
 async def main():
@@ -586,6 +688,7 @@ async def main():
         print("%s can now pick a new password with Create Account." % a["name"])
         return
     server = Server(accounts, CONFIG.name)
+    exe = None if CONFIG.local or CONFIG.address else cloudflared(CONFIG.data)
     try:
         listener = await asyncio.start_server(server.connection, CONFIG.host, CONFIG.port, limit=64 * 1024)
     except OSError as e:
@@ -602,8 +705,9 @@ async def main():
         pass
     if CONFIG.address:
         threading.Thread(target=check_tunnel, args=(CONFIG.address,), daemon=True).start()
-    if CONFIG.cloudflare:
-        threading.Thread(target=cloudflare, args=(CONFIG.port,), daemon=True).start()
+    if exe:
+        log("Opening an address for your friends...")
+        threading.Thread(target=open_to_friends, args=(exe, CONFIG.port), daemon=True).start()
     try:
         async with listener:
             await asyncio.gather(listener.serve_forever(), server.housekeeping())
@@ -615,13 +719,14 @@ if __name__ == "__main__":
     q = argparse.ArgumentParser(description="Multiplayer server for Chase's Crafting")
     q.add_argument("--port", type=int, default=PORT, help="port on this computer (default %d)" % PORT)
     q.add_argument("--host", default="0.0.0.0", help="network address to listen on")
-    q.add_argument("--address", default=ADDRESS, help='public address of your tunnel, with or without :port ("" for none)')
+    q.add_argument("--address", default="", help="public address of your own tunnel, instead of Cloudflare")
+    q.add_argument("--local", action="store_true", help="only this computer and your own Wi-Fi")
+    q.add_argument("--no-publish", dest="publish", action="store_false", help="do not save the address on GitHub")
     q.add_argument("--name", default="Chase's Crafting", help="name shown in the game")
     q.add_argument("--data", default=os.path.join(HERE, "server-data"), help="folder for accounts and skins")
-    q.add_argument("--cloudflare", action="store_true", help="also open a free https address with cloudflared")
     q.add_argument("--forget", metavar="NAME", help="let this account choose a new password, then quit")
     CONFIG = q.parse_args()
-    CONFIG.children = []
+    CONFIG.children, CONFIG.stopping = [], False
     try:
         asyncio.run(main())
     except Refuse as e:
@@ -629,6 +734,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:
+        CONFIG.stopping = True
         for c in CONFIG.children:
             c.terminate()
         if os.name == "nt" and "PROMPT" not in os.environ and not CONFIG.forget:

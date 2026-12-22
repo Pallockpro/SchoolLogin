@@ -4,11 +4,16 @@
 //  Minecraft skins, and the multiplayer screens. What the messages of a
 //  shared world mean is in js/share3d.js.
 // =====================================================================
-const SERVER_ADDRESS = 'http://edu-rapids.tun.ply.gg:30623';   // where server.py can be reached from outside
+const SERVER_REPO = 'Pallockpro/SchoolLogin';   // server.py saves its address here, in the branch "server-address"
 const NET = (() => {
-// The server hands out the game itself, so the page's own address comes first. A page opened from a file asks this
-// computer and then the public address. Pages from https sites may not talk to a plain http server: the browser forbids it.
-const PLACES = location.protocol === 'file:' ? ['http://localhost:25565', SERVER_ADDRESS] : location.protocol === 'http:' ? [location.origin, SERVER_ADDRESS] : [location.origin];
+// Where to look for the server. A page that came from server.py asks it directly. Everywhere else, the GitHub page
+// above all, the address is read from the GitHub repository, where server.py puts it when it starts.
+const PAGES = location.hostname.endsWith('.github.io'), OWN = /^https?:$/.test(location.protocol) && !PAGES ? location.origin : '';
+let found = '', askedAt = -1e9;
+async function published(now) { // GitHub answers 60 questions an hour; its file copy may be asked freely but can be 5 minutes old
+  const t = performance.now(); if (t - askedAt < (now ? 4000 : 75000)) return found; askedAt = t; const file = 'server.json', branch = 'server-address';
+  for (const [url, head] of [[`https://api.github.com/repos/${SERVER_REPO}/contents/${file}?ref=${branch}`, { Accept: 'application/vnd.github.raw+json' }], [`https://raw.githubusercontent.com/${SERVER_REPO}/${branch}/${file}`, {}]]) { try { const r = await fetch(url, { headers: head, cache: 'no-store' }); if (r.status === 404) { found = ''; return found; } if (!r.ok) continue; const u = String((await r.json()).url || ''); found = /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(u) ? u : ''; return found; } catch (e) { } } return found;
+}
 const ROUNDS = 20000, KEY = 'chasesCrafting.account', SKINKEY = 'chasesCrafting.skin';
 let base = '', up = false, info = null, ws = null, me = null, saved = null, job = null, joined = '', opened = null, tries = 0, wanted = false;
 try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { }
@@ -39,8 +44,8 @@ function derive(pw, salt, rounds) { const f = keyed(bytes(pw)), s = unhex(salt),
 // ---------------------------------------------------------------------
 //  Connection
 // ---------------------------------------------------------------------
-async function look() { // is there a server?
-  if (ws && ws.readyState === 1) return true; for (const b of new Set(PLACES)) { try { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000), r = await fetch(b + '/api/status', { signal: c.signal, cache: 'no-store' }); clearTimeout(t); const j = r.ok && (r.headers.get('content-type') || '').includes('json') && await r.json(); if (j && j.game === 'chases-crafting') { base = b; info = j; up = true; return true; } } catch (e) { } } up = false; return false;
+async function look(now) { // is there a server?
+  if (ws && ws.readyState === 1) return true; for (const place of [() => OWN, () => published(now)]) { const b = await place(); if (!b) continue; try { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000), r = await fetch(b + '/api/status', { signal: c.signal, cache: 'no-store' }); clearTimeout(t); const j = r.ok && (r.headers.get('content-type') || '').includes('json') && await r.json(); if (j && j.game === 'chases-crafting') { base = b; info = j; up = true; return true; } } catch (e) { } } up = false; return false;
 }
 function connect() {
   if (ws && ws.readyState === 1) return Promise.resolve(); return new Promise((ok, no) => { const s = new WebSocket(base.replace(/^http/, 'ws') + '/play'), t = setTimeout(() => s.close(), 9000); s.binaryType = 'arraybuffer';
@@ -68,7 +73,7 @@ function logout() { wanted = false; store(KEY, saved = null); me = null; if (ws)
 async function lost() {
   if (!wanted || !saved) { ended(SHARE.role ? 'The connection was lost.' : ''); return; } const room = joined, mine = opened, n = ++tries; if (room || mine) wait(mine ? 'Connection lost. Your world goes on, trying to get back...' : 'Connection lost. Trying to get back...'); if (mine) wait('');
   if (n > 7) { tries = 0; joined = ''; opened = null; ended('The server is gone.'); return; } await new Promise(r => setTimeout(r, Math.min(6000, 500 * 2 ** n))); if (!wanted) return;
-  try { await resume(); if (mine) { SHARE.host(Object.assign(await ask({ t: 'open', title: mine.title, mode: mine.mode }, 'opened'))); say('Connected again', 'sys'); } else if (room) { await enter(room); } wait(''); tries = 0; } catch (e) { if (!ws) lost(); else if (room) ended(e.message); }
+  try { if (n > 2) await look(true); await resume(); if (mine) { SHARE.host(Object.assign(await ask({ t: 'open', title: mine.title, mode: mine.mode }, 'opened'))); say('Connected again', 'sys'); } else if (room) { await enter(room); } wait(''); tries = 0; } catch (e) { if (!ws) lost(); else if (room) ended(e.message); }
 }
 
 // ---------------------------------------------------------------------

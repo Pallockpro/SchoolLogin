@@ -59,8 +59,19 @@ function matSfx(name, mat) {
   if (name === 'step') m(.075, p); else if (name === 'land') { m(.15, p * .85); grain(0, .1, .12, 180, 'lowpass', 1, .003); } else if (name === 'dig') m(.13, p * .9); else if (name === 'place') { m(.21, p * .92); grain(.004, .05, .12, 260, 'lowpass'); }
   else if (name === 'break') { const o = sfxOut, later = (v, q, t) => setTimeout(() => { if (!AC || muted) return; sfxOut = o; m(v, q); sfxOut = null; }, t); m(.27, p * .86); later(.16, p * 1.05, 46); later(.09, p * 1.2, 95); if (mat === 'glass') for (let i = 0; i < 5; i++) tone(1700 + Math.random() * 2600, .16, 'sine', .035, .8, i * .03); } else return false; return true;
 }
+// Recorded sounds (audio/effects.mp3, see audio/CREDITS.md): one file, a clip every CLIP seconds. Until it is loaded,
+// or when a browser cannot load it (a page opened as a file), the made-up versions below are used.
+const CLIP = .56, CLIPS = { eat: [0, 7], thump: [7, 5], knock: [12, 3], ouch: [15, 4], fallS: [19, 3], fallB: [22, 3] }; let REC = null, recAsked = false; const recLast = {};
+function loadRecorded() {
+  if (recAsked || !AC || !/^http/.test(location.protocol)) return; recAsked = true;
+  fetch('audio/effects.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => AC.decodeAudioData(b, ok, no))).then(all => {
+    const d = all.getChannelData(0), sr = all.sampleRate, n = Math.round(CLIP * sr), out = {}; for (const k in CLIPS) out[k] = Array.from({ length: CLIPS[k][1] }, (_, i) => { let at = Math.max(0, (CLIPS[k][0] + i) * n - Math.round(.03 * sr)); const end = Math.min(d.length, at + n); while (at < end - 1 && Math.abs(d[at]) < .02) at++; at = Math.max(0, at - Math.round(.002 * sr)); const c = AC.createBuffer(1, Math.max(1, end - at), sr); c.getChannelData(0).set(d.subarray(at, end)); return c; }); REC = out;
+  }).catch(() => { });
+}
+// one of the takes, never the same twice in a row, each time a little different
+function recorded(name, vol, rate = 1) { const l = REC && REC[name]; if (!l) return false; let i = Math.random() * l.length | 0; if (i === recLast[name]) i = (i + 1) % l.length; recLast[name] = i; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = l[i]; s.playbackRate.value = rate * (.94 + Math.random() * .12); g.gain.value = vol * (.9 + Math.random() * .2); s.connect(g); g.connect(sfxOut || sfxBus); s.start(); return true; }
 function sfx(name, arg) {
-  if (!AC || muted) return;
+  if (!AC || muted) return; loadRecorded();
   const now = AC.currentTime; if (lastSfx[name] && now - lastSfx[name] < .035) return; lastSfx[name] = now;
   try {
     if (typeof arg === 'string' && matSfx(name, arg)) return;
@@ -83,13 +94,32 @@ function sfx(name, arg) {
       case 'explode': noise(1.2, .55, 1000, 'lowpass', 0, 70); tone(70, .8, 'sine', .25, .4); break;
       case 'boom': noise(.6, .35, 1200, 'lowpass', 0, 120); break;
       case 'craft': tone(660, .12, 'triangle', .1); tone(990, .16, 'triangle', .08, 0, .07); break;
-      case 'eat': for (let i = 0; i < 3; i++) noise(.06, .12, 1600, 'bandpass', i * .09); break;
+      case 'eat': if (recorded('eat', .5)) break; for (let i = 0; i < 3; i++) noise(.06, .12, 1600, 'bandpass', i * .09); break;
       case 'chest': tone(118, .3, 'sawtooth', .022, 1.7); tone(200, .16, 'triangle', .08, 1.5); grain(0, .28, .07, 640, 'bandpass', 3, .05); break;
       case 'click': tone(880, .035, 'sine', .05); break;
+      // fights in 3D worlds: a dull thump with a slap on top; a crit cracks as well
+      case 'thump': if (recorded('thump', .62)) break; tone(168, .085, 'sine', .34, .4); grain(0, .055, .36, 620, 'lowpass', .8, .001); grain(.003, .03, .26, 1750 + Math.random() * 500, 'bandpass', 1.1, .001); break;
+      case 'knock': if (recorded('knock', .7)) { grain(.02, .16, .07, 900, 'bandpass', .7, .03); break; } tone(132, .13, 'sine', .4, .36); grain(0, .08, .4, 480, 'lowpass', .8, .001); grain(.004, .045, .28, 1300, 'bandpass', .9, .001); grain(.02, .16, .09, 900, 'bandpass', .7, .03); break;
+      case 'weak': grain(0, .04, .16, 700, 'lowpass', .8, .002); tone(140, .05, 'sine', .1, .6); break;
+      case 'crit': for (let i = 0; i < 4; i++) grain(i * .013 + Math.random() * .005, .032, .34 - i * .05, 2300 + Math.random() * 2300, 'bandpass', 2.6, .001); tone(720, .07, 'triangle', .12, .3); tone(196, .1, 'sine', .22, .42, .004); grain(.05, .12, .07, 5200, 'highpass', .7, .01); break;
+      case 'ouch': if (recorded('ouch', .62)) break; tone(205, .1, 'sine', .3, .42); grain(0, .05, .34, 760, 'lowpass', .8, .001); for (let i = 0; i < 2; i++) grain(.006 + i * .021, .026, .26, 1350 + Math.random() * 700, 'bandpass', 3, .001); break;
+      case 'fallS': if (recorded('fallS', .62)) break; tone(128, .09, 'sine', .3, .45); grain(0, .07, .36, 420, 'lowpass', .8, .002); grain(.012, .026, .24, 1500 + Math.random() * 300, 'bandpass', 3.2, .001); break;
+      case 'fallB': if (recorded('fallB', .8)) break; tone(98, .2, 'sine', .46, .36); grain(0, .14, .5, 300, 'lowpass', .8, .002); for (let i = 0; i < 5; i++) grain(.008 + i * .017 + Math.random() * .008, .028, .34 - i * .04, 900 + Math.random() * 1500, 'bandpass', 3.4, .001); break;
+      // what creatures say when they are hurt (arg: kind) and when they are beaten (kind + '!')
+      case 'cry': { const k = String(arg).replace('!', ''), d = String(arg).endsWith('!'), p = (d ? .78 : 1) * (.93 + Math.random() * .14), l = d ? 1.7 : 1;
+        if (k === 'pig') { tone(410 * p, .1 * l, 'sawtooth', .055, .62); tone(620 * p, .07 * l, 'triangle', .07, .55, .02); grain(.01, .09 * l, .07, 1100, 'bandpass', 3, .01); tone(300 * p, .09 * l, 'sawtooth', .04, 1.35, .1); }
+        else if (k === 'cow') { tone(172 * p, .34 * l, 'sawtooth', .06, .66); tone(174 * p, .36 * l, 'triangle', .12, .64); grain(.02, .25 * l, .035, 520, 'bandpass', 2, .06); }
+        else if (k === 'sheep') for (let i = 0; i < (d ? 9 : 6); i++) { tone((i % 2 ? 372 : 338) * p, .055, 'sawtooth', .05 - i * .004, .97, i * .046); tone((i % 2 ? 744 : 676) * p, .05, 'triangle', .025, .97, i * .046); }
+        else if (k === 'chicken') { tone(880 * p, .055, 'square', .03, 1.5); tone(1280 * p, .08 * l, 'triangle', .07, .6, .05); tone(1120 * p, .07 * l, 'square', .022, .7, .13); }
+        else if (k === 'settler') { tone(212 * p, .13 * l, 'triangle', .13, .78); tone(208 * p, .13 * l, 'sawtooth', .025, .78); }
+        else if (k === 'skitter') { grain(0, .13 * l, .15, 3600 * p, 'bandpass', 1.4, .008); grain(.05, .1 * l, .1, 5400 * p, 'highpass', .8, .01); tone(1500 * p, .06, 'square', .014, .5); }
+        else if (k === 'thornback') { for (let i = 0; i < 5; i++) grain(i * .026, .022, .2, 1900 + Math.random() * 900, 'bandpass', 5, .001); tone(236 * p, .16 * l, 'sawtooth', .04, .55); }
+        else if (k === 'boomcap') { grain(0, .16 * l, .17, 900 * p, 'bandpass', .9, .02); tone(300 * p, .15 * l, 'triangle', .1, .5); }
+        else { tone(112 * p, .28 * l, 'sawtooth', .07, .66); tone(84 * p, .3 * l, 'square', .025, .7); grain(0, .22 * l, .06, 420, 'bandpass', 1.6, .03); } break; }
       case 'press': grain(0, .03, .16, 1500, 'bandpass', 1.6, .001); tone(210, .05, 'triangle', .07, .7); break;
       case 'no': tone(170, .09, 'triangle', .07, .8); break;
       case 'whoosh': grain(0, .15, .05, 900, 'bandpass', .8, .05); break;
-      case 'gulp': tone(170, .12, 'sine', .14, 1.7); tone(130, .1, 'sine', .1, 1.5, .1); break;
+      case 'gulp': tone(150, .1, 'sine', .16, 1.9); tone(118, .13, 'sine', .15, 1.6, .09); grain(.02, .09, .05, 420, 'bandpass', 2, .02); break;
       case 'door': tone(arg ? 150 : 128, .13, 'triangle', .11, arg ? 1.35 : .72); grain(0, .1, .12, 700, 'bandpass', 2.4, .01); grain(.09, .05, .2, arg ? 420 : 300, 'lowpass', 1, .002); break;
       case 'goal': [659, 831, 988, 1319].forEach((f, i) => { tone(f, .55, 'triangle', .07, 0, i * .075); tone(f * 2, .4, 'sine', .025, 0, i * .075); }); break;
       case 'mobDie': tone(210, .3, 'sawtooth', .05, .45); grain(0, .2, .16, 520, 'bandpass', 1.2, .01); break;

@@ -498,11 +498,13 @@ const turn = (a, b, k) => a + (((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI) 
 const crew = () => { const a = [G.player]; for (const o of PLAYERS3.list) if (o.seen) a.push(o); return a; };
 function nearest(x, y, z) { let best = G.player, bd = best.alive ? Math.hypot(best.x - x, best.y - y, best.z - z) : 1e8; if (SHARE.role) for (const o of PLAYERS3.list) { if (!o.seen || !o.alive) continue; const d = Math.hypot(o.x - x, o.y - y, o.z - z); if (d < bd) { bd = d; best = o; } } return best; }
 const hurtAny = (p, dmg, cause, dx, dz) => p === G.player ? hurt3(dmg, cause, dx, dz) : SHARE.hurt(p, dmg, cause, dx, dz);
+// sparks of a critical hit: little four-pointed stars that fly off and spin
+function critFx(x, y, z, h) { for (let i = 0; i < 20; i++) { const a = Math.random() * TAU, q = 1.6 + Math.random() * 3.4; part3(x + Math.cos(a) * .3, y + h * (.35 + Math.random() * .6), z + Math.sin(a) * .3, Math.cos(a) * q, 1.2 + Math.random() * 2.6, Math.sin(a) * q, .45 + Math.random() * .4, .13 + Math.random() * .07, ['#fff6cf', '#ffe49a', '#e6c06a', '#ffffff'][i & 3], 7, { star: Math.random() * TAU, spin: (Math.random() - .5) * 9, glow: 1.1 }); } }
 function hurtMob(m, dmg, dx, dz, kb = 7, by = 0) {
-  if (m.dead || m.dying || m.hurtT > .12) return; if (SHARE.role === 'guest') { SHARE.tell({ t: 'atk', n: m.nid, dmg, dx, dz, kb }); m.hurtT = .35; puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); sfx(m.d.hostile ? 'hit' : 'hitSoft'); return; }
+  if (m.dead || m.dying || m.hurtT > .12) return; if (SHARE.role === 'guest') { SHARE.tell({ t: 'atk', n: m.nid, dmg, dx, dz, kb }); m.hurtT = .35; puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); sfx('cry', m.type); return; }
   const loud = nearMe(m.x, m.y, m.z); m.hp -= dmg; m.hurtT = .35; const l = Math.hypot(dx, dz) || 1; m.vx = dx / l * kb; m.vz = dz / l * kb; m.vy = 5.5; m.flee = m.d.hostile ? 0 : 5; m.fuse = Math.max(0, m.fuse - .4);
-  puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); sfxAt(loud, m.d.hostile ? 'hit' : 'hitSoft');
-  if (m.hp <= 0) { m.dying = .001; if (by) SHARE.to(by, { t: 'kill', k: m.type }); else { G.stats.kills++; if (m.d.hostile) GOALS3.on('kill', m.type); } for (const [id, a, b] of m.d.drops) { const n = a + (Math.random() * (b - a + 1) | 0); if (n > 0) drop(m.x, m.y + .5, m.z, newSlot(id, n)); } sfxAt(loud, m.d.hostile ? 'mobDie' : 'hitSoft'); }
+  puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); if (by || kb !== 7 && kb !== 10) sfxAt(loud, 'thump');
+  if (m.hp <= 0) { m.dying = .001; if (by) SHARE.to(by, { t: 'kill', k: m.type }); else { G.stats.kills++; if (m.d.hostile) GOALS3.on('kill', m.type); } for (const [id, a, b] of m.d.drops) { const n = a + (Math.random() * (b - a + 1) | 0); if (n > 0) drop(m.x, m.y + .5, m.z, newSlot(id, n)); } sfxAt(loud, 'cry', m.type + '!'); } else sfxAt(loud, 'cry', m.type);
 }
 // can this creature really see you? checks eye to head and to chest, so a wall means no
 function sees(m, p) { const y = m.y + m.h * .8; for (const ty of [eye(p) - .1, p.y + .7]) { const dx = p.x - m.x, dy = ty - y, dz = p.z - m.z, l = Math.hypot(dx, dy, dz) || 1, a = dx / l || 1e-6, b = dy / l || 1e-6, c = dz / l || 1e-6; if (!ray(m.x, y, m.z, a, b, c, l, true)) return true; } return false; }
@@ -586,6 +588,7 @@ function arrow(a) { G.proj.push(a); SHARE.arrow(a); }
 function updateProj(dt) {
   for (const a of G.proj) {
     a.t += dt; if (a.t > 12) a.dead = true; if (a.stuck) { if (!a.mob && a.t > .5 && !a.ghost) { const p = nearest(a.x, a.y, a.z); if (p.alive && Math.hypot(p.x - a.x, p.y + .9 - a.y, p.z - a.z) < 1.4) { if (p !== G.player) { if (SHARE.fits(p, I.ARROW)) { SHARE.to(p.id, { t: 'give', s: newSlot(I.ARROW, 1) }); a.dead = true; } } else if (addToSlots(p.inv, I.ARROW, 1, INV_ORDER) === 0) { a.dead = true; sfx('pickup'); } } } continue; }
+    if (a.crit) part3(a.x, a.y, a.z, (Math.random() - .5) * .6, (Math.random() - .5) * .6, (Math.random() - .5) * .6, .4, .09, '#ffe49a', 2, { star: Math.random() * TAU, spin: 5, glow: .9 });
     const n = 4; a.vy -= 11 * dt;
     for (let s = 0; s < n && !a.dead && !a.stuck; s++) {
       a.x += a.vx * dt / n; a.y += a.vy * dt / n; a.z += a.vz * dt / n;
@@ -593,7 +596,7 @@ function updateProj(dt) {
       const inB = e => Math.abs(a.x - e.x) < e.r + .12 && Math.abs(a.z - e.z) < e.r + .12 && a.y > e.y - .05 && a.y < e.y + e.h + .1;
       if (a.ghost) continue;
       for (const p of crew()) if (!a.dead && p.alive && (a.mob || (SHARE.role && (p.id || 0) !== a.by)) && inB(p)) { hurtAny(p, a.dmg, a.mob ? 'a Thornback' : 'an arrow from ' + SHARE.nameOf(a.by), a.vx, a.vz); a.dead = true; }
-      if (!a.mob && !a.dead) for (const m of G.mobs) if (!m.dead && inB(m)) { m.hurtT = 0; hurtMob(m, a.dmg, a.vx, a.vz, 6, a.by); a.dead = true; break; }
+      if (!a.mob && !a.dead) for (const m of G.mobs) if (!m.dead && inB(m)) { m.hurtT = 0; if (a.crit) { critFx(m.x, m.y, m.z, m.h); sfxAt(nearMe(m.x, m.y, m.z), 'crit'); SHARE.crit(m); } hurtMob(m, a.dmg, a.vx, a.vz, 6, a.by); a.dead = true; break; }
     }
   }
   for (const a of G.proj) if (a.dead) SHARE.landed(a); G.proj = G.proj.filter(a => !a.dead);
@@ -620,7 +623,7 @@ class P3 {
 function hurt3(amount, cause, dx = 0, dz = 0) {
   const p = G.player; if (!p.alive || p.invul > 0 || amount <= 0 || (STATE !== 'playing' && !(SHARE.role && STATE === 'paused')) || G.creative) return;
   const dmg = Math.max(1, Math.round(amount * (1 - p.guard))); p.hp -= dmg; p.invul = .55; p.hurtT = .3; G.hurtFlash = .5; G.shake = Math.max(G.shake, .2);
-  const l = Math.hypot(dx, dz); if (l) { p.vx += dx / l * 7; p.vz += dz / l * 7; p.vy = Math.max(p.vy, 4.5); } sfx('hurt'); if (p.hp <= 0) die3(cause);
+  const l = Math.hypot(dx, dz); if (l) { p.vx += dx / l * 7; p.vz += dz / l * 7; p.vy = Math.max(p.vy, 4.5); } { const k = cause === 'a long fall' ? (dmg > 4 ? 'fallB' : 'fallS') : 'ouch'; sfx(k); SHARE.ouch(k); } if (p.hp <= 0) die3(cause);
 }
 function die3(cause) {
   const p = G.player; closeInventory(true); p.hp = 0; p.alive = false; p.deathT = 0; G.deathCause = cause; SHARE.died(cause); if (p.inv.some(Boolean) || p.arm.some(Boolean)) say(`Your things are at ${F(p.x)} ${F(p.y)} ${F(p.z)}. They stay there for 5 minutes.`, 'sys'); VOICE3.say('death');
@@ -685,7 +688,10 @@ function act(dt) {
   const p = G.player, held = p.held, it = held ? ITEM[held.id] : null, tool = it && it.kind === 'tool';
   if (mouse.l) {
     if (aimB) { p.mine.p = 0; if (mouse.lP && p.atkCD <= 0) { p.atkCD = .3; hand3('hit'); aimB.rock = .5; sfx('dig', 'wood'); if (SHARE.role === 'guest') SHARE.tell({ t: 'hitb', n: aimB.nid }); else hitBoat(aimB); } }
-    else if (aimM && !aimM.d.home) { p.mine.p = 0; if (p.atkCD <= 0 && (mouse.lP || TOUCH)) { let dmg = weaponDamage(held); if (!p.onGround && p.vy < 0 && !p.fly) { dmg = Math.round(dmg * 1.5); puff(aimM.x, aimM.y + aimM.h * .8, aimM.z, 7, ['#fff6a8', '#ffd24a'], 4); } if (aimM.d.player) SHARE.hit(aimM, dmg, aimM.x - p.x, aimM.z - p.z); else hurtMob(aimM, dmg, aimM.x - p.x, aimM.z - p.z, p.run ? 10 : 7); p.atkCD = .3; hand3('hit'); if (tool && !G.creative) useDurability(p.sel, it.tool === 'sword' ? 1 : 2); } }
+    else if (aimM && !(TOUCH && aimM.d.home)) { p.mine.p = 0; if (p.atkCD <= 0 && (mouse.lP || TOUCH)) {
+      // coming down on somebody is a critical hit: half as much again. Not while climbing, swimming, flying or rowing.
+      const m = aimM, crit = !p.onGround && p.vy < 0 && !p.fly && !p.wet && !p.lad && !p.boat, dmg = Math.round(weaponDamage(held) * (crit ? 1.5 : 1)), late = m.hurtT > .12; if (late) sfx('weak'); else { sfx(p.run && !crit ? 'knock' : 'thump'); if (crit) { critFx(m.x, m.y, m.z, m.h); sfx('crit'); SHARE.crit(m); } }
+      if (m.d.player) { if (!late) SHARE.hit(m, dmg, m.x - p.x, m.z - p.z); } else hurtMob(m, dmg, m.x - p.x, m.z - p.z, p.run ? 10 : 7); p.atkCD = .3; hand3('hit'); if (tool && !G.creative) useDurability(p.sel, it.tool === 'sword' ? 1 : 2); } }
     else if (aim && !BLOCK[aim.id].unb) {
       const m = p.mine; if (m.x !== aim.x || m.y !== aim.y || m.z !== aim.z) { m.x = aim.x; m.y = aim.y; m.z = aim.z; m.p = 0; m.snd = .13; }
       if (G.creative) { if (mouse.lP || p.placeCD <= 0) { break3(aim.x, aim.y, aim.z); p.placeCD = .24; hand3('hit'); } }
@@ -694,7 +700,7 @@ function act(dt) {
   } else p.mine.p = 0;
   if (it && it.kind === 'bow') {
     if (mouse.r && (G.creative || countItem(p.inv, I.ARROW) > 0)) { if (!p.bow) sfx('draw'); p.bow = Math.min(1, p.bow + dt * 1.1); }
-    else if (p.bow > 0) { if (p.bow > .15) { const d = dirOf(p.yaw, p.pitch), v = 9 + p.bow * 25; arrow({ x: p.x + d[0] * .5, y: eye(p) - .08 + d[1] * .5, z: p.z + d[2] * .5, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, dmg: Math.round(2 + p.bow * 7), t: 0, by: 0 }); sfx('bow', p.bow); hand3('shoot'); if (!G.creative) { removeItem(p.inv, I.ARROW, 1); useDurability(p.sel, 1); } } p.bow = 0; }
+    else if (p.bow > 0) { if (p.bow > .15) { const d = dirOf(p.yaw, p.pitch), v = 9 + p.bow * 25; arrow({ x: p.x + d[0] * .5, y: eye(p) - .08 + d[1] * .5, z: p.z + d[2] * .5, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, dmg: Math.round(2 + p.bow * 7) + (p.bow >= 1 ? 2 : 0), crit: p.bow >= 1, t: 0, by: 0 }); sfx('bow', p.bow); hand3('shoot'); if (!G.creative) { removeItem(p.inv, I.ARROW, 1); useDurability(p.sel, 1); } } p.bow = 0; }
   } else p.bow = 0;
   if (mouse.rP) {
     let done = false;
@@ -718,7 +724,7 @@ function act(dt) {
   }
   if (p.eat > 0) { // keep holding to finish the bite (one tap is enough on touch screens)
     if (!it || it.kind !== 'food' || (!mouse.r && !TOUCH)) p.eat = 0;
-    else { p.eat += dt; p.munch -= dt; if (p.munch <= 0) { p.munch = .2; sfx('eat'); const d = dirOf(p.yaw, p.pitch - .35), c = { [I.APPLE]: '#d0261f', [I.GAPPLE]: '#f3c436', [I.BREAD]: '#d69a4a', [I.RAW]: '#dc5a5f' }[held.id] || '#8c5327'; for (let i = 0; i < 4; i++) part3(p.x + d[0] * .45 + (Math.random() - .5) * .15, eye(p) - .22, p.z + d[2] * .45 + (Math.random() - .5) * .15, d[0] * .8 + (Math.random() - .5), .6 + Math.random(), d[2] * .8 + (Math.random() - .5), .4, .035, c, 12); }
+    else { p.eat += dt; p.munch -= dt; if (p.munch <= 0) { p.munch = .23; sfx('eat'); const d = dirOf(p.yaw, p.pitch - .35), c = { [I.APPLE]: '#d0261f', [I.GAPPLE]: '#f3c436', [I.BREAD]: '#d69a4a', [I.RAW]: '#dc5a5f' }[held.id] || '#8c5327'; for (let i = 0; i < 4; i++) part3(p.x + d[0] * .45 + (Math.random() - .5) * .15, eye(p) - .22, p.z + d[2] * .45 + (Math.random() - .5) * .15, d[0] * .8 + (Math.random() - .5), .6 + Math.random(), d[2] * .8 + (Math.random() - .5), .4, .035, c, 12); }
       if (p.eat > 1.15) { p.eat = 0; p.eatCD = .25; p.food = Math.min(20, p.food + it.food); if (it.heal) p.hp = Math.min(20, p.hp + it.heal); useOne(p); sfx('gulp'); GOALS3.on('eat', it.id); } }
   }
   if (mouse.r && it && it.kind === 'block' && p.placeCD <= 0 && aim && !invOpen) place3(it.place);
@@ -1094,7 +1100,7 @@ function bits() {
   for (const a of G.parts) {
     const k = a.life / a.max, s = a.size * (a.lay !== undefined ? Math.min(1, k * 3) : .35 + .65 * k) * .5, x = a.x - camX, y = a.y - camY, z = a.z - camZ; litAt(null, a.x, a.y, a.z);
     if (a.lay !== undefined) { wDy.need(); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) wDy.p(x + (r[0] * i + u[0] * j) * s, y + (r[1] * i + u[1] * j) * s, z + (r[2] * i + u[2] * j) * s, a.u + (i > 0 ? 3 : 0), a.v + (j > 0 ? 3 : 0), a.lay, ES, EB, 127, 0, 6); }
-    else { const c = a.c; if (a.glow) { EK = 255; EG = Math.min(255, a.glow * (a.blink ? .5 + .5 * Math.sin(a.life * 5) : 1) / 8 * 255); } const al = Math.min(1, k * 4) * 255; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) evx(x + (r[0] * i + u[0] * j) * s, y + (r[1] * i + u[1] * j) * s, z + (r[2] * i + u[2] * j) * s, WU, WVV, c[0], c[1], c[2], al); EK = EG = 0; }
+    else { const c = a.c; if (a.glow) { EK = 255; EG = Math.min(255, a.glow * (a.blink ? .5 + .5 * Math.sin(a.life * 5) : 1) / 8 * 255); } const al = Math.min(1, k * 4) * 255; if (a.star !== undefined) { const t = a.star + a.life * a.spin, co = Math.cos(t), si = Math.sin(t); for (const [A, B] of [[1.5, .34], [.34, 1.5]]) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const X = (i * A * co - j * B * si) * s, Y = (i * A * si + j * B * co) * s; evx(x + r[0] * X + u[0] * Y, y + r[1] * X + u[1] * Y, z + r[2] * X + u[2] * Y, WU, WVV, c[0], c[1], c[2], al); } EK = EG = 0; continue; } for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) evx(x + (r[0] * i + u[0] * j) * s, y + (r[1] * i + u[1] * j) * s, z + (r[2] * i + u[2] * j) * s, WU, WVV, c[0], c[1], c[2], al); EK = EG = 0; }
   }
 }
 function shadow(x, y, z, r) { let k = 0, Y = F(y + .05); while (k < 5 && !S3[get(F(x), Y - 1, F(z))]) { Y--; k++; } if (k >= 5) return; const a = (Q ? 46 : 95) * (1 - k / 5), X = x - camX, V = Y - camY + .015, Z = z - camZ; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) evx(X + u * r, V, Z + v * r, WU, WVV, 0, 0, 0, a); }
@@ -1190,10 +1196,19 @@ const locked = () => document.pointerLockElement === canvas;
 function lock() { if (TOUCH || locked() || !canvas.requestPointerLock) { if (!canvas.requestPointerLock) freeLook = true; return; } try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { if (!everLocked) freeLook = true; }); } catch (e) { freeLook = true; } }
 function unlock() { if (locked()) document.exitPointerLock(); }
 document.addEventListener('pointerlockerror', () => { if (!everLocked) freeLook = true; });
-document.addEventListener('pointerlockchange', () => { if (locked()) { everLocked = true; freeLook = false; } else if (G && G.is3D && STATE === 'playing' && !invOpen && !chatOpen && !GOALS3.open) pauseGame(); });
+// While the mouse is captured, browsers now and then report one huge step that never happened (Chrome on Windows does), and
+// the view would snap away. A real quick turn goes on in the same direction, a false step stands alone. So a step that
+// is far bigger than the ones before it waits for the next one, a few milliseconds, and only counts if that one agrees.
+const steps = [0, 0, 0]; let doubt = null, lockedAt = -1e9;
+function mouseLook(x, y, now) {
+  const d = Math.hypot(x, y); if (!d || now - lockedAt < 70) return; const go = (a, b, l) => { steps.push(l); steps.shift(); look(clamp(a, -700, 700), clamp(b, -700, 700)); };
+  if (doubt) { const o = doubt; doubt = null; if (now - o.t < 130 && d > o.d * .28 && o.x * x + o.y * y > .55 * o.d * d) go(o.x, o.y, o.d); }
+  if (d > 90 && d > Math.max(...steps) * 5 + 40) { doubt = { x, y, d, t: now }; return; } go(x, y, d);
+}
+document.addEventListener('pointerlockchange', () => { doubt = null; lockedAt = performance.now(); if (locked()) { everLocked = true; freeLook = false; } else if (G && G.is3D && STATE === 'playing' && !invOpen && !chatOpen && !GOALS3.open) pauseGame(); });
 const wantLock = () => { if (TOUCH || locked()) return false; const free = freeLook; lock(); return !free; };
 function look(dx, dy, k = .0023) { const p = G.player; if (!p || !p.alive || STATE !== 'playing') return; const s = OPT.sens * k * (1 - p.bow * .25); p.yaw -= dx * s; p.pitch = clamp(p.pitch - dy * s, -1.55, 1.55); }
-addEventListener('mousemove', e => { if (G && G.is3D && STATE === 'playing' && !invOpen && !chatOpen && !GOALS3.open && (locked() || freeLook)) look(clamp(e.movementX || 0, -300, 300), clamp(e.movementY || 0, -300, 300)); });
+addEventListener('mousemove', e => { if (G && G.is3D && STATE === 'playing' && !invOpen && !chatOpen && !GOALS3.open && (locked() || freeLook)) mouseLook(e.movementX || 0, e.movementY || 0, e.timeStamp); });
 
 // ---------------------------------------------------------------------
 //  Start / save
@@ -1250,7 +1265,7 @@ cv.addEventListener('webglcontextlost', e => { e.preventDefault(); graphicsLost(
 return {
   chestReady, get openChest() { return (invOpen && chestKey) || (opening && opening.k) || ''; },
   makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; },
-  net: { get, setB, ensure, chunkAt, mob, drop, hurtMob, hitBoat, newBoat, breakFor, clearB, settle, crumbs, matOf, puff, boomFx, shardFx, morning, nearMe, isChest, isFurn, isDoor, ck, M3, BASE, get W() { return W; } },
+  net: { get, setB, ensure, chunkAt, mob, drop, hurtMob, hitBoat, newBoat, critFx, breakFor, clearB, settle, crumbs, matOf, puff, boomFx, shardFx, morning, nearMe, isChest, isFurn, isDoor, ck, M3, BASE, get W() { return W; } },
   tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,
   shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, hurt: hurt3, looted: (x, z) => towersNear(x, z, 3).filter(t => W.chests.has(t.key) && !(W.chests.get(t.key) || []).some(s => s && s.id === I.SHARD)).map(t => t.key), get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
   get rd() { return RD; }, set rd(v) { RD = OPT.rd = clamp(v, 3, 12); saveOpt(); }, get chunks() { return W ? W.chunks.size : 0; },

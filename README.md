@@ -2,7 +2,7 @@
 
 A mining, crafting and building game that runs in the browser. Nothing to install and nothing to build.
 
-**To play:** download the repository and open `index.html`, or host the folder anywhere (GitHub Pages works).
+**To play:** open **https://pallockpro.github.io/SchoolLogin/**. You can also download the repository and open `index.html`.
 
 ## Worlds
 
@@ -55,6 +55,7 @@ In the inventory you can drag items, or tap one and then a slot. Hold a stack to
 - **Furnaces:** put raw food, ore, sand, clay or logs on top and fuel below.
 - **Farming:** till grass with a hoe near water, plant seeds and wait.
 - **Places:** villages, ruin towers, desert temples, igloos, cabins, stone circles, camps, old mines and dungeons. They are rare and depend on the biome. `/locate` finds the nearest one.
+- **Fighting:** hit somebody while you are falling for a critical hit, half as strong again. That works on animals, monsters, villagers and other players. A fully drawn bow does it too.
 - **Creatures:** monsters come out in the dark, at least 24 blocks away and never where you are looking. Walls stop their attacks and explosions.
 - **Graphics:** Fast, Fancy (shadows, glow, see-through water) and Shaders (light beams and reflections too). Auto steps down when the game runs slowly.
 
@@ -80,19 +81,31 @@ Tab completes names, and the up arrow brings back earlier commands.
 
 ## Multiplayer
 
-Up to 12 players in one 3D world. You need [Python](https://www.python.org/downloads/) 3.8 or newer, nothing else.
+Up to 12 players in one 3D world. Everybody plays on the [GitHub page](https://pallockpro.github.io/SchoolLogin/). One person runs the server, which needs [Python](https://www.python.org/downloads/) 3.8 or newer and [Git](https://git-scm.com/downloads).
 
-1. Start the server and leave its window open:
+1. Get the game once, then start the server and leave its window open:
+
+```bash
+git clone https://github.com/Pallockpro/SchoolLogin.git
+```
+
+```bash
+cd SchoolLogin
+```
 
 ```bash
 python server.py
 ```
 
-2. Open the address it prints, for example `http://localhost:25565`. The first time, create an account and pick a skin.
-3. Start one of your 3D worlds, then choose **Open to Friends** in the pause menu, or use **Multiplayer → Host**.
-4. Friends open the public address of your server, press **Multiplayer** and type your username.
+2. The first time it asks to download [cloudflared](https://developers.cloudflare.com/tunnel/downloads/), a free program from Cloudflare that gives your server an https address. GitHub may ask you to log in as well.
+3. When it says **READY**, open the GitHub page. **Multiplayer** is now under Singleplayer, for you and for everybody else. It can take a minute to show up.
+4. The first time, everybody creates an account and picks a skin.
+5. Start one of your 3D worlds and choose **Open to Friends** in the pause menu, or use **Multiplayer → Host**.
+6. Friends press **Multiplayer** and type your username.
 
-**The public address.** `server.py` expects a [playit.gg](https://playit.gg) tunnel that points to `127.0.0.1:25565`. It checks by itself whether friends can get through and tells you. Browsers need the port in the address. For another tunnel, start it with `--address name:port`, and change `SERVER_ADDRESS` at the top of `js/net3d.js`. If your tunnel does not let web pages through, `python server.py --cloudflare` opens a free https address with [cloudflared](https://developers.cloudflare.com/tunnel/downloads/) instead; it is a new one every time.
+**How the page finds the server.** Every start gives a new address. `server.py` saves it in this repository, in a branch of its own called `server-address`, and the page reads it there. Your files and the main branch are not touched. Anybody who opens the page while the server is on can create an account, so remove strangers with `/kick name`.
+
+**Without Cloudflare:** `python server.py --local` is for your own Wi-Fi only. `python server.py --address name:port` is for a tunnel of your own that lets web pages through; the server then hands out the game at that address. An https page cannot reach a plain http address, so the GitHub page does not work with such a tunnel.
 
 **Good to know**
 
@@ -101,11 +114,11 @@ python server.py
 - To skip the night, everybody has to sleep at the same time.
 - Hold **Tab** to see who is here and how good their connection is.
 - Only the host can use commands. `/kick name` removes somebody.
-- Pages opened over https (GitHub Pages, for example) cannot reach a plain http server, so the Multiplayer button does not show up there. Use the address of the server.
+- Your worlds belong to the address where you made them. Worlds made on `localhost` do not show up on the GitHub page, and the other way round.
 
 **Skins.** Any Minecraft skin works: a PNG with 64x64 pixels, or an old one with 64x32. Slim arms are recognised. Click your name on the title screen to change it.
 
-**Accounts** are in the folder `server-data` next to `server.py`. The server never sees passwords, only a proof that the player knows them. Still, a plain http address is not private, so use a password that you use nowhere else. Somebody forgot theirs? `python server.py --forget NAME` lets them choose a new one.
+**Accounts** are in the folder `server-data` next to `server.py`. The server never sees passwords, only a proof that the player knows them. Still, use a password that you use nowhere else. Somebody forgot theirs? `python server.py --forget NAME` lets them choose a new one.
 
 ## Files
 
@@ -130,7 +143,7 @@ python server.py
 | `js/game.js` | Player state and inventory |
 | `js/worlds.js`, `js/commands.js` | World list, saving, options, chat commands |
 | `js/audio-title.js`, `js/main.js`, `js/boot.js` | Sound, title screen, main loop, start-up |
-| `audio/voice/` | Voice lines (made with Fish Audio, an original voice) |
+| `audio/` | Voice lines and recorded sounds; `audio/CREDITS.md` says where they come from |
 | `fonts/` | Chase Pixel, drawn for this game by `tools/make_font.py`, and Fredoka (SIL Open Font License) |
 
 All textures are painted by code when the game starts, so there are no image files. The layout of the 3D menus follows the classic block game; the art, creatures, story and font are this game's own.
