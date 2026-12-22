@@ -4,8 +4,8 @@
 // =====================================================================
 let chatOpen = false, chatHist = [], chatAt = 0;
 const slug = s => s.toLowerCase().trim().replace(/[\s_-]+/g, '_');
-const ITEM_NAMES = () => ITEM.filter(i => i && i.n && i.n !== '?').map(i => slug(i.n));
-function findItem(q) { q = slug(q); if (!q) return null; const all = ITEM.filter(i => i && i.n && i.n !== '?'); return all.find(i => slug(i.n) === q) || all.find(i => slug(i.n).startsWith(q)) || all.find(i => slug(i.n).includes(q)) || null; }
+const ITEM_NAMES = () => ITEM.filter(i => i && i.n && i.n !== '?' && !i.old).map(i => slug(i.n));
+function findItem(q) { q = slug(q); if (!q) return null; const all = ITEM.filter(i => i && i.n && i.n !== '?' && !i.old); return all.find(i => slug(i.n) === q) || all.find(i => slug(i.n).startsWith(q)) || all.find(i => slug(i.n).includes(q)) || null; }
 const TIMES = { sunrise: .02, day: .12, noon: .28, sunset: .54, night: .66, midnight: .78 };
 const mobKinds = () => GAME3D.mobKinds;
 class CmdError extends Error { }
@@ -21,7 +21,7 @@ const COMMANDS = {
   time: { use: 'set <day|noon|night|midnight>', d: 'Change the time of day', args: () => [['set'], Object.keys(TIMES)], run(a) { const t = (a[0] === 'set' ? a[1] : a[0]) || ''; if (!(t in TIMES)) throw new CmdError('Use /time set day, noon, sunset, night, midnight or sunrise.'); G.time = TIMES[t]; return `Time set to ${t}.`; } },
   tp: { use: '<x> <y> <z>', d: 'Teleport (~ means “from here”)', args: () => [], run(a) { const p = G.player, x = coord(a[0], p.x), y = coord(a[1], p.y), z = coord(a[2], p.z); GAME3D.tp(x, y, z); return `Teleported to ${x.toFixed(0)} ${y.toFixed(0)} ${z.toFixed(0)}.`; } },
   spawn: { use: '', d: 'Go back to where you started', args: () => [], run() { const s = G.world.home; GAME3D.tp(s.x, s.y, s.z); return 'Welcome back to spawn.'; } },
-  locate: { use: '<place>', d: 'Find a landmark', args: () => [['tower', 'beacon']], run([w]) { const r = GAME3D.locate(w === 'beacon' ? 'beacon' : 'tower'); if (!r) throw new CmdError('Nothing nearby.'); return `${r.n}: ${r.x} ${r.y} ${r.z} (${r.d} blocks away). Go there with /tp ${r.x} ${r.y} ${r.z}`; } },
+  locate: { use: '<place>', d: 'Find a landmark', args: () => [GAME3D.PLACES], run([w]) { w = (w || 'tower').toLowerCase(); if (!GAME3D.PLACES.includes(w)) throw new CmdError(`Places: ${GAME3D.PLACES.join(', ')}.`); const r = GAME3D.locate(w); if (!r) throw new CmdError('There is none anywhere near here.'); return `${r.n}: ${r.x} ${r.y} ${r.z} (${r.d} blocks away). Go there with /tp ${r.x} ${r.y} ${r.z}`; } },
   summon: { use: '<creature> [amount]', d: 'Call a creature', args: () => [mobKinds()], run([t, n]) { t = slug(t || ''); if (!mobKinds().includes(t)) throw new CmdError(`Creatures: ${mobKinds().join(', ')}.`); n = clamp(parseInt(n) || 1, 1, 20); GAME3D.summon(t, n); return `Summoned ${n} × ${t}.`; } },
   setblock: { use: '<x> <y> <z> <block>', d: 'Place a block anywhere nearby', args: () => [[], [], [], ['air', ...ITEM.filter(i => i && i.kind === 'block').map(i => slug(i.n))]], run(a) { const p = G.player, at = [p.x, p.y, p.z], c = [0, 1, 2].map(i => Math.floor(coord(a[i], at[i]))), nm = slug(a.slice(3).join('_')); need(nm, 'Which block? Try /setblock ~ ~3 ~ glow_lamp.'); let id = 0; if (nm !== 'air') { const it = findItem(nm); if (!it || it.kind !== 'block') throw new CmdError(`“${nm}” is not a block.`); id = it.place; } if (!GAME3D.command.set(...c, id)) throw new CmdError('That spot is out of range.'); return `Set ${id ? BLOCK[id].n : 'air'} at ${c.join(' ')}.`; } },
   kill: { use: '[creatures]', d: 'Defeat yourself, or every creature nearby', args: () => [['creatures']], run([w]) { if (w) { let n = 0; for (const m of G.mobs) { m.dead = true; n++; } return `Removed ${n} creature${n === 1 ? '' : 's'}.`; } GAME3D.command.kill(); return 'Ouch.'; } },

@@ -18,7 +18,7 @@ float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056,.00583715
 const ENV = `
 uniform vec3 uSun, uLit, uLitC, uAmb, uTop, uHor, uGlow, uFogC, uHeld, uCam;
 uniform vec4 uFog;              // start, end, haze, under water
-uniform float uTime, uExpo, uOut, uShOn;
+uniform float uTime, uExpo, uOut, uShOn, uDeep;   // uDeep: 1 when you are far below ground, where haze is dark
 ${NOISE}
 vec3 skyCol(vec3 d){
   float h = max(d.y, 0.), s = max(dot(d, uSun), 0.);
@@ -28,7 +28,7 @@ vec3 skyCol(vec3 d){
 vec3 fogged(vec3 c, vec3 p){
   float d = length(p); if (uFog.w > .5) return mix(uFogC, c, exp(-d*uFog.z));
   vec3 v = p/max(d, .001); float f = max(smoothstep(uFog.x, uFog.y, length(p.xz)), 1. - exp(-pow(d*uFog.z, 1.5)));
-  return mix(c, skyCol(vec3(v.x, max(v.y, 0.)*.6, v.z)), f);
+  return mix(c, skyCol(vec3(v.x, max(v.y, 0.)*.6, v.z))*(1. - .97*uDeep), f);
 }
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14), 0., 1.); }
 vec3 grade(vec3 c){ c = aces(c*uExpo); float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, 1.14); return pow(clamp(c, 0., 1.), vec3(1./2.2)); }
@@ -66,7 +66,7 @@ vec3 lightAt(vec3 p, vec3 n, float sky, float blk, float ao, float thin, vec2 fc
   vec3 dir = (uLitC*ndl + back)*gSun*mix(ao, 1., .55);
   float s = sky*sky; vec3 amb = uAmb*mix(.52, 1., n.y*.5+.5)*(s*.86 + .14*sky)*ao + uLitC*.05*s*(1. - n.y*.4)*ao;
   float held = clamp(1. - length(p)/12., 0., 1.), b = max(blk, 0.);
-  vec3 warm = vec3(1., .57, .25)*(b*b*b*1.9 + b*b*.32)*mix(1., ao, .8)*(1. + .035*sin(uTime*9.1) + .025*sin(uTime*13.7+2.));
+  vec3 warm = vec3(1., .57, .25)*(b*b*b*1.35 + b*b*.25)*mix(1., ao, .8)*(1. + .035*sin(uTime*9.1) + .025*sin(uTime*13.7+2.));
   warm += uHeld*(held*held*held*1.5 + held*held*.25)*(.35 + .65*max(dot(n, -normalize(p + vec3(1e-4))), 0.));
   return dir + amb + warm + vec3(.0055, .006, .0085)*(.5 + .5*ao);
 }
@@ -109,7 +109,7 @@ const chunkFS = HEAD + `in vec2 vT; flat in float vLay, vKind, vFace; in vec3 vL
 #if Q > 0
     if (vKind == 5.) { vec3 r = reflect(normalize(vP), n); c = mix(c, skyCol(vec3(r.x, abs(r.y), r.z))*vL.x*vL.x, .12 + .5*pow(1. - max(dot(-normalize(vP), n), 0.), 4.)); c += uLitC*pow(max(dot(r, uLit), 0.), 90.)*gSun*1.5; }
 #endif
-    c = mix(c, vec3(1.4), uFlash); c = fogged(c, vP); c = mix(c, skyCol(normalize(vec3(vP.x, max(vP.y, 0.)*.6, vP.z))), uFade); o = finish(c, t.a); }`;
+    c = mix(c, vec3(1.4), uFlash); c = fogged(c, vP); c = mix(c, skyCol(normalize(vec3(vP.x, max(vP.y, 0.)*.6, vP.z)))*(1. - .97*uDeep), uFade); o = finish(c, t.a); }`;
 
 // ---- water
 const waterFS = HEAD + `in vec2 vT; flat in float vLay, vKind, vFace; in vec3 vL, vP, vW;
@@ -131,7 +131,7 @@ const waterFS = HEAD + `in vec2 vT; flat in float vLay, vKind, vFace; in vec3 vL
 #if Q > 0
     vec2 uv = gl_FragCoord.xy/uRes; float own = lin(gl_FragCoord.z), off = .05/(1. + own*.12); vec2 uv2 = clamp(uv + n.xz*off, .001, .999);
     float z = lin(texture(uDepth, uv2).r); if (z < own) { uv2 = uv; z = lin(texture(uDepth, uv).r); } float thick = max(z - own, 0.)*d/max(own, .01);
-    float rip = dot(t.rgb, vec3(.333)); vec3 body = mix(vec3(.010,.060,.110), vec3(.030,.150,.215), smoothstep(.42, .78, rip))*(L*1.1 + .02), sc = texture(uScene, uv2).rgb;
+    float rip = dot(t.rgb, vec3(.333)); vec3 body = mix(vec3(.010,.060,.110), vec3(.030,.150,.215), smoothstep(.42, .78, rip)*.55*smoothstep(.25, .75, vn(vW.xz*.3 + uTime*.08)))*(L*1.1 + .02), sc = texture(uScene, uv2).rgb;
     vec3 c = below ? sc : sc*exp(-thick*vec3(.42,.13,.085)) + body*(1. - exp(-thick*.42));
     if (!below) { float f = smoothstep(.32, .0, thick)*smoothstep(.35, .6, vn(vW.xz*3. + uTime*.4) + .15*sin(uTime*1.5 + vW.x)); c = mix(c, L*.55, f*.45); }
 #if Q > 1
@@ -140,7 +140,7 @@ const waterFS = HEAD + `in vec2 vT; flat in float vLay, vKind, vFace; in vec3 vL
       for (int i = 0; i < 22; i++) { p += r*st; vec4 q = uVPm*vec4(p, 1.); if (q.w < .05) break; vec3 s = q.xyz/q.w; if (abs(s.x) > 1. || abs(s.y) > 1.) break; vec2 u = s.xy*.5+.5; float sz = lin(texture(uDepth, u).r), pz = lin(s.z*.5+.5); if (sz < pz - .02 && sz > pz - st*2.4 - .4) { hu = u; hit = 1.; break; } st *= 1.17; }
       if (hit > .5) { vec2 e = smoothstep(vec2(0.), vec2(.12), hu)*smoothstep(vec2(0.), vec2(.12), 1. - hu); ref = mix(ref, texture(uScene, hu).rgb, e.x*e.y); } }
 #endif
-    c = mix(c, ref, clamp(fr, 0., 1.)); if (!below) c += L*smoothstep(.70, .84, rip)*.05*(1. - fr); c += uLitC*pow(max(dot(r, uLit), 0.), 340.)*sun*7.; c = fogged(c, vP); o = finish(mix(c, skyCol(v), uFade), 1.);
+    c = mix(c, ref, clamp(fr, 0., 1.)); c += uLitC*pow(max(dot(r, uLit), 0.), 340.)*sun*7.; c = fogged(c, vP); o = finish(mix(c, skyCol(v), uFade), 1.);
 #else
     vec3 c = mix(alb*L*.9 + vec3(.004,.03,.05)*L, ref, clamp(fr, 0., 1.)); c += uLitC*pow(max(dot(r, uLit), 0.), 200.)*sun*3.; c = fogged(c, vP); o = finish(mix(c, skyCol(v), uFade), mix(.72, .97, fr));
 #endif
@@ -157,7 +157,7 @@ const entFS = HEAD + `in vec2 vU; in vec4 vC, vE; in vec3 vP; uniform sampler2D 
 const skyFS = HEAD + `in vec2 vP; uniform vec3 uR, uU, uF; uniform vec2 uTan; uniform float uNight; ${ENV} out vec4 o;
   float cloud(vec2 g){ return step(.565, vn(g*.23)*.68 + vn(g*.61+9.)*.32); }
   void main(){ vec3 d = normalize(uF + uR*vP.x*uTan.x + uU*vP.y*uTan.y), c = skyCol(d);
-    if (uFog.w > .5) { o = finish(uFogC, 1.); return; }
+    if (uFog.w > .5) { o = finish(uFogC, 1.); return; } if (uDeep > .99) { o = finish(c*.03, 1.); return; }
     float up = smoothstep(-.03, .12, d.y);
     vec3 a = abs(d); vec2 q = a.y>a.x&&a.y>a.z ? d.xz/a.y : a.x>a.z ? d.yz/a.x+7. : d.xy/a.z+13.; q *= 78.;
     float r = h21(floor(q)); c += step(.9915, r)*uNight*up*(.35+.65*h21(floor(q)+5.))*(.7+.3*sin(uTime*1.7+r*900.))*vec3(.75,.85,1.1)*.55;

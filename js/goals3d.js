@@ -31,6 +31,7 @@ const EXTRA = [
   { id: 'x_cook', t: 'Hot dinner', h: () => 'Cook raw meat in a furnace.', ic: I.COOKED, n: 1, p: () => has(I.COOKED) ? 1 : cnt('c' + I.COOKED) },
   { id: 'x_boat', t: 'Set sail', h: () => 'Craft a boat and row it.', ic: I.BOAT, n: 1, p: () => G.player.boat ? 1 : 0 },
   { id: 'x_hunt', t: 'Monster hunter', h: () => 'Beat 15 monsters.', ic: I.ISWORD, n: 15, p: () => cnt('kill') },
+  { id: 'x_trade', t: 'Good neighbour', h: () => 'Find a village and swap something with a settler.', ic: T.ODOOR, n: 1, p: () => cnt('trade') },
   { id: 'x_build', t: 'Master builder', h: () => 'Place 200 blocks.', ic: T.BRICK, n: 200, p: () => G.stats.placed },
   { id: 'x_dia', t: 'Shiny!', h: () => 'Find a diamond. They hide near the bottom of the world.', ic: I.DIAMOND, n: 1, p: () => has(I.DIAMOND, I.DPICK, I.DSWORD, I.DAXE, I.DARMOR) ? 1 : 0 },
   { id: 'x_armor', t: 'Suit up', h: () => 'Put on armor.', ic: I.IRONSET + 1, n: 1, p: () => G.player.arm.some(a => a) ? 1 : 0 },
@@ -44,7 +45,7 @@ const current = () => on3() ? MAIN.find(g => !done(g.id)) || null : null;
 // something happened in the world
 function on(what, arg) {
   if (!on3()) return; const c = st().c, add = (k, n = 1) => { c[k] = (c[k] || 0) + n; };
-  if (what === 'pickup') { if (BLOCKS3.LOGS.includes(arg.id)) add('log', arg.n); if (arg.id === T.COBBLE) add('cobble', arg.n); } else if (what === 'craft') { add('c' + arg.id, arg.n); if (BLOCKS3.PLANKS.includes(arg.id)) add('planks', arg.n); } else if (what === 'place') { if (arg === T.TABLE || arg === T.FURNACE) add('p' + arg); } else if (what === 'kill') add('kill'); else if (what === 'eat') add('e' + arg); else if (what === 'sleep' || what === 'till') add(what);
+  if (what === 'pickup') { if (BLOCKS3.LOGS.includes(arg.id)) add('log', arg.n); if (arg.id === T.COBBLE) add('cobble', arg.n); } else if (what === 'craft') { add('c' + arg.id, arg.n); if (BLOCKS3.PLANKS.includes(arg.id)) add('planks', arg.n); } else if (what === 'place') { if (arg === T.TABLE || arg === T.FURNACE) add('p' + arg); } else if (what === 'kill') add('kill'); else if (what === 'eat') add('e' + arg); else if (['sleep', 'till', 'trade'].includes(what)) add(what);
 }
 let wait = 0, bump = 0, last = null;
 function tick(dt) {
@@ -62,7 +63,7 @@ const pop = g => toastBox(g.ic, MAIN.includes(g) ? 'Goal complete!' : 'Extra com
 let tw = 0, tCache = null;
 function target() {
   if (!on3()) { return null; } const g = current(), n = performance.now(); if (n > tw) { tw = n + 700; tCache = null; const b = G.world.beacon;
-    if (g && g.go === 'tower') { const t = GAME3D.nextTower(); if (t) tCache = { x: t.x + .5, y: t.y + 12, z: t.z + .5, beam: true, n: 'Ruin tower', c: '#ffc94a' }; } else if (g && g.go === 'beacon') tCache = { x: b.x + .5, y: b.y + 3, z: b.z + .5, n: 'Sky Beacon', c: '#7fe9ff' }; } return tCache;
+    if (g && g.go === 'tower') { const t = GAME3D.nextTower(); if (t) tCache = { x: t.x + .5, y: t.y + 15, z: t.z + .5, beam: true, n: 'Ruin tower', c: '#ffc94a' }; } else if (g && g.go === 'beacon') tCache = { x: b.x + .5, y: b.y + 3, z: b.z + .5, n: 'Sky Beacon', c: '#7fe9ff' }; } return tCache;
 }
 
 // ---------------------------------------------------------------------
@@ -83,6 +84,8 @@ const api = {
   MAIN, EXTRA, CHAPTERS, on, tick, current, target, toastBox, done, get bump() { return bump; }, get open() { return $('goals3').classList.contains('show'); },
   show() { if (!G || !G.is3D || STATE !== 'playing' && STATE !== 'paused') return; const from = STATE; if (from === 'playing') { closeInventory(true); STATE = 'paused'; GAME3D.unlock(); for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; } hideAll(); $('goals3').dataset.from = from; $('goals3').classList.toggle('creative', !!G.creative); $('goals3').classList.add('show'); if (!G.creative) draw(); sfx('click'); },
   hide() { const e = $('goals3'); if (!e.classList.contains('show')) return; e.classList.remove('show'); if (e.dataset.from === 'playing') resumeGame(); else $('pause').classList.add('show'); sfx('click'); },
+  // a world from before goals existed: quietly tick off what you must have done already
+  adopt() { const s = st(), t = G.tut || {}, far = G.shards > 0 || has(I.IPICK, I.DPICK, I.SHARD); for (const g of MAIN) if (far ? g.ch < 2 : g.p() >= g.n || (t.wood && g.id === 'wood') || (t.tablePlaced && ['wood', 'planks', 'table'].includes(g.id)) || (t.stone && g.ch === 0)) s.done[g.id] = 1; if (G.shards >= 3) for (const g of MAIN) s.done[g.id] = 1; },
   // the beacon is lit: let it shine for a moment, then the thank-you card
   finale() { VOICE3.say('finale', true); if (G.creative) return; const g = G; setTimeout(() => { if (G !== g || STATE !== 'playing') return; $('finStats').textContent = `Day ${G.dayCount}  ·  ${G.stats.mined} blocks mined  ·  ${G.stats.placed} placed  ·  ${G.stats.kills} monsters beaten`; closeInventory(true); STATE = 'paused'; GAME3D.unlock(); snapWorld(); $('finale').classList.add('show'); }, 9500); },
 };

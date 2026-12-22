@@ -84,7 +84,7 @@ function syncNew() {
 function createWorld() {
   const kind = radio('kind'); if (kind === '3d' && !GAME3D) { $('kindNote').textContent = 'This browser cannot run 3D worlds (WebGL 2 is missing). Try a 2D world instead.'; return; }
   const name = ($('nwName').value.trim() || $('nwName').placeholder).slice(0, 28);
-  launch({ id: Date.now().toString(36) + (Math.random() * 1e6 | 0).toString(36), name, kind, mode: kind === '3d' ? radio('mode') : 'survival', seed: seedOf($('nwSeed').value), created: Date.now(), played: Date.now(), day: 1 }, null);
+  launch({ id: Date.now().toString(36) + (Math.random() * 1e6 | 0).toString(36), name, kind, mode: kind === '3d' ? radio('mode') : 'survival', seed: seedOf($('nwSeed').value), gen: 2, created: Date.now(), played: Date.now(), day: 1 }, null);
 }
 async function playWorld(w) {
   if (w.kind === '3d' && !GAME3D) { $('saveNote').textContent = 'This browser cannot run 3D worlds (WebGL 2 is missing).'; return; }
