@@ -29,6 +29,8 @@ Every key can be changed under **Options → Key Binds**. Field of view, camera 
 | G | Goals |
 | Q | Drop an item |
 | V | See your character from behind or in front |
+| Tab (hold) | Who is here, in multiplayer |
+| W twice | Sprint |
 | T or / | Chat and commands |
 | F1 / F3 | Hide the screen info / show details such as frames per second |
 | Esc | Pause |
@@ -48,7 +50,7 @@ In the inventory you can drag items, or tap one and then a slot. Hold a stack to
 
 ## What is in a 3D world
 
-- **Goals:** the next step is always in the top left corner. Three chapters lead to lighting the Sky Beacon, and there are extras to find.
+- **Goals:** the next step is always in the top left corner. If you know how to play, skip the tutorial: on the first card, in the Goals screen, or for good in Options. Three chapters lead to lighting the Sky Beacon, and there are extras to find.
 - **Crafting:** lay out shapes in the 2×2 grid of your inventory or on a crafting table (3×3), or pick from the recipe book. There are 87 recipes, with stairs, slabs, doors, fences, boats, armor and tools.
 - **Furnaces:** put raw food, ore, sand, clay or logs on top and fuel below.
 - **Farming:** till grass with a hoe near water, plant seeds and wait.
@@ -76,17 +78,34 @@ Tab completes names, and the up arrow brings back earlier commands.
 | `/heal` | `/heal` |
 | `/seed` | `/seed` |
 
-## Ready for multiplayer
+## Multiplayer
 
-There is no online play yet, but the game can already show other players: smooth movement, animations, what they hold and wear, name tags, blocks they place or break, and hits. `js/players3d.js` explains the messages. Whatever carries them only needs three calls:
+Up to 12 players in one 3D world. You need [Python](https://www.python.org/downloads/) 3.8 or newer, nothing else.
 
-```js
-PLAYERS3.listen(msg => socket.send(JSON.stringify(msg)));   // what this player does
-socket.onmessage = e => { const { from, msg } = JSON.parse(e.data); PLAYERS3.take(from, msg); };
-PLAYERS3.leave();                                           // when this player goes
+1. Start the server and leave its window open:
+
+```bash
+python server.py
 ```
 
-Still to build: the server, joining a world that someone else started (`PLAYERS3.hello()` has what a newcomer needs), and sharing creatures, chests, furnaces and dropped items.
+2. Open the address it prints, for example `http://localhost:25565`. The first time, create an account and pick a skin.
+3. Start one of your 3D worlds, then choose **Open to Friends** in the pause menu, or use **Multiplayer → Host**.
+4. Friends open the public address of your server, press **Multiplayer** and type your username.
+
+**The public address.** `server.py` expects a [playit.gg](https://playit.gg) tunnel that points to `127.0.0.1:25565`. It checks by itself whether friends can get through and tells you. Browsers need the port in the address. For another tunnel, start it with `--address name:port`, and change `SERVER_ADDRESS` at the top of `js/net3d.js`. If your tunnel does not let web pages through, `python server.py --cloudflare` opens a free https address with [cloudflared](https://developers.cloudflare.com/tunnel/downloads/) instead; it is a new one every time.
+
+**Good to know**
+
+- The world runs in the game of whoever opened it, and is saved there, together with what every guest owns. When the host leaves, the world closes. If a connection drops, the game gets back in by itself.
+- Everything is shared: blocks, creatures, items, arrows, boats, time, chests and furnaces with everything in them. A menu does not stop a shared world.
+- To skip the night, everybody has to sleep at the same time.
+- Hold **Tab** to see who is here and how good their connection is.
+- Only the host can use commands. `/kick name` removes somebody.
+- Pages opened over https (GitHub Pages, for example) cannot reach a plain http server, so the Multiplayer button does not show up there. Use the address of the server.
+
+**Skins.** Any Minecraft skin works: a PNG with 64x64 pixels, or an old one with 64x32. Slim arms are recognised. Click your name on the title screen to change it.
+
+**Accounts** are in the folder `server-data` next to `server.py`. The server never sees passwords, only a proof that the player knows them. Still, a plain http address is not private, so use a password that you use nowhere else. Somebody forgot theirs? `python server.py --forget NAME` lets them choose a new one.
 
 ## Files
 
@@ -103,7 +122,11 @@ Still to build: the server, joining a world that someone else started (`PLAYERS3
 | `js/goals3d.js`, `js/voice3d.js` | Goals and the voice of Zenith |
 | `js/gui3d.js`, `js/keys3d.js` | 3D screens and key binds |
 | `js/touch.js`, `js/touchinv.js` | Touch controls, and fingers in the inventory |
-| `js/players3d.js` | How players move, and everything needed to show other players |
+| `js/players3d.js` | How players move, and the other people in the world |
+| `js/share3d.js` | Keeps a shared world the same for everybody |
+| `js/net3d.js` | Connection, accounts, skins, multiplayer screens |
+| `js/slotfx.js` | Movement in the inventory |
+| `server.py` | The multiplayer server |
 | `js/game.js` | Player state and inventory |
 | `js/worlds.js`, `js/commands.js` | World list, saving, options, chat commands |
 | `js/audio-title.js`, `js/main.js`, `js/boot.js` | Sound, title screen, main loop, start-up |

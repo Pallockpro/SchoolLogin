@@ -105,7 +105,8 @@ function spread() {
 function paint() { const k = slotAt(g.x, g.y), s = peek(sel.k); if (k && !g.keys.includes(k) && k !== sel.k && fits(k, s) && g.keys.length < s.n) { g.keys.push(k); glow(g.keys); buzz(4); const how = sel.how || amt, total = share(s.n, how === 'one' ? 'all' : how); if (g.keys.length > 1) SLOTFX.preview(SLOTFX.shares(g.keys, total, how === 'one' ? 1 : Math.max(1, Math.floor(total / g.keys.length))).plan, s.id); } }
 function held() {
   if (!g || g.mode !== 'wait') return; if (g.rc) { g.mode = 'peek'; GUI3.peek(g.rc, g.x, g.y); return; } if (g.k === 'res') { g.mode = 'none'; buzz(12); GUI3.takeResult(true); return; }
-  const s = peek(g.k); if (!s) { g.mode = 'none'; return; } buzz(12); g.half = !palette(g.k); lift(g.k, g.half ? share(s.n, 'half') : share(s.n, amt));
+  const s = peek(g.k); if (!s) { if (!sel) g.mode = 'none'; return; } buzz(12);   // resting on an empty slot may still become a swipe
+  g.half = !palette(g.k); lift(g.k, g.half ? share(s.n, 'half') : share(s.n, amt));
 }
 function down(e) {
   if (!invOpen || !G || !G.player) return; const root = e.currentTarget, el = e.target; if (g) { e.preventDefault(); return; } if (el.closest('button,input,a')) return; if (!in3() && el.closest('.recipe')) return;
