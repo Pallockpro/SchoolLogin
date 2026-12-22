@@ -217,7 +217,7 @@ function hoverMob() {
 function weaponDamage(held) { if (!held) return 1; const it = ITEM[held.id]; return it.kind === 'tool' ? it.dmg : 1; }
 function useDurability(slotIdx, amt = 1) {
   const p = G.player, s = p.inv[slotIdx]; if (!s || s.d === undefined) return;
-  s.d -= amt; if (s.d <= 0) { p.inv[slotIdx] = null; sfx('break'); toast(`Your ${ITEM[s.id].n} broke!`, '#fca5a5'); burst(p.cx + p.face * .5, p.y + .8, 10, '#bbbbbb', 3, .5, .1); }
+  s.d -= amt; if (s.d <= 0) { p.inv[slotIdx] = null; sfx('break'); toast(`Your ${ITEM[s.id].n} broke!`, '#fca5a5'); if (!G.is3D) burst(p.cx + p.face * .5, p.y + .8, 10, '#bbbbbb', 3, .5, .1); }
 }
 function interact(dt) {
   const p = G.player, w = G.world, held = p.held;
@@ -354,9 +354,8 @@ function placeEye(tx, ty) {
     toast('The Ancient Portal is open! Step inside to enter the End.', '#e9d5ff', 6);
   } else toast(`Ender Eye placed (${filled}/${EYES_NEEDED})`, '#99f6e4');
 }
-function onPickup(id) {
-  const p = G.player;
-  if (id === I.SHARD) { toast(`You found a Star Shard! (${Math.min(3, countItem(p.inv, I.SHARD) + (G.shards || 0))}/3)`, '#a5f3fc', 5); sfx('eye'); }
+function onPickup(id, n = 1) {
+  const p = G.player; if (G.is3D) { GOALS3.on('pickup', { id, n }); if (id === I.SHARD) { toast('You found a Star Shard!', '#a5f3fc', 5); sfx('eye'); } return; }
   if (id === T.LOG && !G.tut.wood) { G.tut.wood = 1; toast(TOUCH ? 'Nice! Tap the backpack button and craft Planks' : 'Nice! Press E to open your inventory and craft Planks', '#9df07a', 6); }
   if (id === I.EYE) { const have = countItem(p.inv, I.EYE) + G.eyesPlaced; toast(`You found an Ender Eye! (${Math.min(have, 3)}/${EYES_NEEDED})`, '#5eead4', 5); sfx('eye'); }
   if ((id === T.COBBLE) && !G.tut.stone) { G.tut.stone = 1; toast('Cobblestone! Craft stone tools at a Crafting Table', '#9df07a', 5); }
@@ -370,7 +369,7 @@ function pickupDrop(d) {
   if (s.d !== undefined && left === 0) { // keep durability on tools picked back up
     for (const q of p.inv) if (q && q.id === s.id && q.d === ITEM[s.id].dur) { q.d = s.d; break; }
   }
-  onPickup(s.id);
+  onPickup(s.id, s.n - left);
   sfx('pickup');
   if (left > 0) { s.n = left; return false; }
   d.dead = true; if (invOpen) renderInventory(); return true;
@@ -478,7 +477,6 @@ function onBossDead() {
 const $ = id => document.getElementById(id);
 const elInv = $('inv'), elHeld = $('held'), elTip = $('tip');
 function nearStations() {
-  if (G.is3D) return GAME3D.near();
   const p = G.player, w = G.world, r = 4, st = { table: false, furnace: false };
   for (let y = Math.floor(p.cy) - r; y <= Math.floor(p.cy) + r; y++) for (let x = Math.floor(p.cx) - r; x <= Math.floor(p.cx) + r; x++) { const id = w.get(x, y); if (id === T.TABLE) st.table = true; if (id === T.FURNACE) st.furnace = true; }
   return st;
@@ -486,8 +484,8 @@ function nearStations() {
 function openInventory(ck) {
   if (STATE !== 'playing' || !G.player.alive) return;
   invOpen = true; chestKey = ck || null; $('craftCol').parentElement.classList.toggle('chestOpen', !!ck); releaseTouch(); mouse.l = mouse.r = false; G.player.mine.p = 0;
-  if (G.is3D) GAME3D.unlock();
-  elInv.classList.add('show'); renderInventory(); sfx(ck ? 'chest' : 'click');
+  if (G.is3D) { GAME3D.unlock(); GUI3.open(); } else { elInv.classList.add('show'); renderInventory(); }
+  sfx(ck ? 'chest' : 'click');
   if (ck && G.dim === 'over') {
     const v = G.world.villages.find(v => v.elderChest && v.elderChest[0] + ',' + v.elderChest[1] === ck);
     if (v && !v.looted) { v.looted = true; }
@@ -495,7 +493,8 @@ function openInventory(ck) {
 }
 function closeInventory(silent) {
   if (!invOpen) return;
-  invOpen = false; elInv.classList.remove('show'); elTip.style.display = 'none';
+  invOpen = false; elInv.classList.remove('show'); if (GAME3D) GUI3.close(); elTip.style.display = 'none';
+  if (cursorSlot && G && G.player && G.is3D) { const left = addToSlots(G.player.inv, cursorSlot.id, cursorSlot.n, INV_ORDER); if (left > 0) GAME3D.throwItem(Object.assign({}, cursorSlot, { n: left })); cursorSlot = null; }
   if (cursorSlot && G) { const left = addToSlots(G.player.inv, cursorSlot.id, cursorSlot.n, INV_ORDER); if (left > 0) spawnDrop(G.player.cx, G.player.y + .5, cursorSlot.id, left, G.player.face * 3, -3); cursorSlot = null; }
   elHeld.style.display = 'none'; chestKey = null;
   if (!silent) { sfx('click'); if (G && G.is3D && STATE === 'playing') GAME3D.lock(); }
@@ -510,7 +509,7 @@ function slotHTML(s, key, extra = '') {
   return h + '</div>';
 }
 function renderInventory() {
-  if (!invOpen) return;
+  if (!invOpen) return; if (G.is3D) { GUI3.render(); return; }
   const p = G.player;
   let h = ''; for (let i = 9; i < 36; i++) h += slotHTML(p.inv[i], 'i' + i); $('gridMain').innerHTML = h;
   h = ''; for (let i = 0; i < 9; i++) h += slotHTML(p.inv[i], 'i' + i, i === p.sel ? 'sel' : ''); $('gridHot').innerHTML = h;
@@ -520,20 +519,13 @@ function renderInventory() {
   if (ch) { $('chestCol').style.display = ''; h = ''; for (let i = 0; i < 27; i++) h += slotHTML(ch[i], 'c' + i); $('gridChest').innerHTML = h; $('chestTitle').textContent = isElderChest(chestKey) ? "Elder's Chest" : 'Chest'; }
   else $('chestCol').style.display = 'none';
   const eyes = countItem(p.inv, I.EYE);
-  $('invStats').innerHTML = `Health <b>${Math.ceil(p.hp / 2)}/10</b><br>Hunger <b>${Math.ceil(p.food / 2)}/10</b><br>Armor <b>${p.armor ? Math.round(ITEM[p.armor.id].def * 100) + '%' : 'none'}</b><br>` + (G.is3D ? `Star Shards <b>${G.shards + countItem(p.inv, I.SHARD)}/3</b>` : `Ender Eyes <b>${G.eyesPlaced + eyes}/${EYES_NEEDED}</b>`);
+  $('invStats').innerHTML = `Health <b>${Math.ceil(p.hp / 2)}/10</b><br>Hunger <b>${Math.ceil(p.food / 2)}/10</b><br>Armor <b>${p.armor ? Math.round(ITEM[p.armor.id].def * 100) + '%' : 'none'}</b><br>` + `Ender Eyes <b>${G.eyesPlaced + eyes}/${EYES_NEEDED}</b>`;
   drawCharPreview();
   renderCrafting();
   updateHeldEl();
 }
 function isElderChest(k) { return G.dim === 'over' && G.world.villages.some(v => v.elderChest && v.elderChest[0] + ',' + v.elderChest[1] === k); }
 function renderCrafting() {
-  $('craftTitle').textContent = G.creative ? 'All blocks & items' : 'Crafting'; $('stationTag').style.display = G.creative ? 'none' : '';
-  $('craftList').classList.toggle('all', !!G.creative);
-  if (G.creative) {
-    if (!renderCrafting.done) { const hide = [I.EYE, I.SHARD, T.FRAME]; $('craftList').innerHTML = ITEM.filter(i => i && !hide.includes(i.id)).map(i => slotHTML({ id: i.id, n: 1 }, 'g' + i.id)).join(''); renderCrafting.done = true; }
-    return;
-  }
-  renderCrafting.done = false;
   const st = nearStations(), p = G.player;
   $('stationTag').textContent = st.table && st.furnace ? 'Table + Furnace' : st.table ? 'Crafting Table' : st.furnace ? 'Furnace' : 'Hand';
   const can = [], cant = [];
@@ -574,7 +566,7 @@ function onCraft(id) {
   if (id === I.WPICK && !G.tut.pick) { G.tut.pick = 1; toast('Pickaxe ready! Mine stone and look for coal & iron', '#9df07a', 5); }
 }
 function slotRef(k) {
-  const p = G.player;
+  const p = G.player; if (G.is3D) { const r = GUI3.ref(k); if (r) return r; }
   if (k[0] === 'g') return { get: () => newSlot(+k.slice(1), 1), set() { }, accept: () => false };
   if (k === 'armor') return { get: () => p.armor, set: v => { p.armor = v; }, accept: s => ITEM[s.id].kind === 'armor' };
   const arr = k[0] === 'c' ? G.world.chests.get(chestKey) : p.inv, idx = +k.slice(1);
@@ -601,17 +593,17 @@ function clickSlot(k, btn, shift) {
   renderInventory(); sfx('click');
 }
 function quickMove(k, ref, s) {
-  const p = G.player;
+  const p = G.player; if (G.is3D && GUI3.quick(k, ref, s)) return;
   if (k === 'armor') { const left = addToSlots(p.inv, s.id, s.n, INV_ORDER); if (!left) p.armor = null; return; }
-  if (ref.chest) { const left = addToSlots(p.inv, s.id, s.n, INV_ORDER); if (left) s.n = left; else ref.set(null); if ((s.id === I.EYE || s.id === I.SHARD) && !left) onPickup(s.id); return; }
-  if (ITEM[s.id].kind === 'armor' && !p.armor) { p.armor = s; ref.set(null); sfx('equip'); return; }
+  if (ref.chest) { const left = addToSlots(p.inv, s.id, s.n, INV_ORDER); if (left) s.n = left; else ref.set(null); if (s.id === I.EYE && !left) onPickup(s.id); return; }
+  if (!G.is3D && ITEM[s.id].kind === 'armor' && !p.armor) { p.armor = s; ref.set(null); sfx('equip'); return; }
   const ch = chestKey && G.world.chests.get(chestKey);
   let order;
   if (ch) { const left = addToSlots(ch, s.id, s.n); if (left) s.n = left; else ref.set(null); return; }
   order = ref.idx < 9 ? INV_ORDER.slice(9) : INV_ORDER.slice(0, 9);
   ref.set(null); const left = addToSlots(p.inv, s.id, s.n, order); if (left) { s.n = left; ref.set(s); }
 }
-function updateHeldEl() {
+function updateHeldEl() { // the stack on the pointer
   if (cursorSlot) { elHeld.style.display = 'block'; elHeld.querySelector('img').src = iconURL(cursorSlot.id); elHeld.querySelector('.n').textContent = cursorSlot.n > 1 ? cursorSlot.n : ''; elHeld.style.left = mouse.x + 'px'; elHeld.style.top = mouse.y + 'px'; }
   else elHeld.style.display = 'none';
 }
@@ -634,7 +626,6 @@ elInv.addEventListener('mousemove', e => {
   } else elTip.style.display = 'none';
 });
 function drawCharPreview() {
-  if (G.is3D) return;   // 3D worlds draw a live character instead
   const cv = $('charCv'), c = cv.getContext('2d'); cv.width = 120; cv.height = 132; c.clearRect(0, 0, cv.width, cv.height);
   c.save(); c.translate(60, 122); c.scale(60, 60);
   drawPlayerBody(c, G.player, 0, true);

@@ -50,7 +50,7 @@ const rra = (c, x, y, w, h, r) => rr(c, x, y, w, h, r, r, r, r);
 const T = { AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, COBBLE: 4, SAND: 5, SANDSTONE: 6, SNOWGRASS: 7, ICE: 8, TRUNK: 9, LEAVES: 10, PLANKS: 11, LOG: 12,
   COAL_ORE: 13, IRON_ORE: 14, GOLD_ORE: 15, DIAMOND_ORE: 16, BEDROCK: 17, GRAVEL: 18, TABLE: 19, FURNACE: 20, CHEST: 21, TORCH: 22, WATER: 23,
   GLASS: 24, OBSIDIAN: 25, FRAME: 26, FRAME_EYE: 27, PORTAL: 28, ENDSTONE: 29, CACTUS: 30, WHEAT: 31, FARMLAND: 32, BOOKSHELF: 33, WOOL: 34,
-  STRUNK: 35, SLEAVES: 36, LADDER: 37, TALLGRASS: 38, FLOWER_R: 39, FLOWER_Y: 40, DEADBUSH: 41, BRICK: 42, SPLANKS: 43, PATH: 44, SNOW: 45, BEACON: 46, LAMP: 47, PLEAVES: 48 };
+  STRUNK: 35, SLEAVES: 36, LADDER: 37, TALLGRASS: 38, FLOWER_R: 39, FLOWER_Y: 40, DEADBUSH: 41, BRICK: 42, SPLANKS: 43, PATH: 44, SNOW: 45, BEACON: 46, LAMP: 47, PLEAVES: 48, BEDROLL: 49 };
 const I = { STICK: 64, COAL: 65, IRON: 66, GOLD: 67, DIAMOND: 68, FLINT: 69, STRING: 70, APPLE: 71, RAW: 72, COOKED: 73, BREAD: 74, WHEATI: 75,
   FLESH: 76, EYE: 77, GAPPLE: 78, ARROW: 79, BOW: 80, WPICK: 81, SPICK: 82, IPICK: 83, DPICK: 84, WSWORD: 85, SSWORD: 86, ISWORD: 87, DSWORD: 88,
   WAXE: 89, SAXE: 90, IAXE: 91, DAXE: 92, IARMOR: 93, DARMOR: 94, SHARD: 95 };
@@ -111,6 +111,7 @@ defB(T.SNOW, { n: 'Snow Block', h: .4, c: '#f2f6fb', bgc: '#8b94a2' });
 defB(T.BEACON, { n: 'Sky Beacon', unb: true, L: 9, c: '#2b3c6b', item: false });
 defB(T.LAMP, { n: 'Glow Lamp', h: .5, L: 15, c: '#ffd873', bgc: '#8a6a2c' });
 defB(T.PLEAVES, { n: 'Blossom Leaves', s: false, h: .2, drop: 'leaves', c: '#f2a0c0', shape: 'leaf', item: false });
+defB(T.BEDROLL, { n: 'Bedroll', s: false, h: .4, c: '#b84235', shape: 'sprite', base: true });   // 3D worlds only
 for (let i = 0; i < 64; i++) if (!BLOCK[i]) defB(i, { n: '?', s: false, shape: 'none', item: false, drop: null });
 // lookup tables for speed
 const SOLID = new Uint8Array(64), OPAQUE = new Uint8Array(64), LIGHT = new Uint8Array(64);
@@ -503,7 +504,7 @@ function matIcon(c, id) {
 }
 const ICON = {}, ICON3 = {}, ICONURL = {};
 function getIcon(id) {
-  if (G && G.is3D && ITEM[id] && ITEM[id].kind === 'block') return ICON3[id] || (ICON3[id] = GAME3D.isoIcon(id) || flatIcon(id));
+  if (G && G.is3D) return ICON3[id] || (ICON3[id] = ART3D.iso(id) || ART3D.flat(id) || flatIcon(id));   // 3D worlds have their own pixel art
   return flatIcon(id);
 }
 function flatIcon(id) {

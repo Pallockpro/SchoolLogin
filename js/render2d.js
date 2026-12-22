@@ -299,13 +299,13 @@ function hotbarLayout() {
   return { ss, gap, hbw, hbx, hby, u };
 }
 function hotbarHit(x, y) {
+  if (G.is3D) return GUI3.hit(x, y);
   const { ss, gap, hbx, hby, u } = hotbarLayout();
   if (y < hby - 10 || y > hby + ss + 10) return -1;
   for (let i = 0; i < 9; i++) { const sx = hbx + 8 * u + i * (ss + gap); if (x >= sx - gap / 2 && x <= sx + ss + gap / 2) return i; }
   return -1;
 }
 function objectiveText() {
-  if (G.is3D) return GAME3D.goal();
   const p = G.player;
   if (G.dim === 'end') {
     const left = G.crystals.filter(c => c.alive).length;
@@ -320,25 +320,22 @@ function objectiveText() {
   return [`Collect Ender Eyes (${eyes}/${EYES_NEEDED})`, hasPick ? 'Loot elder chests in villages (house icons on the map)' : 'Start by gathering wood and crafting tools'];
 }
 function drawHUD(dt) {
-  const c = ctx, dpr = VIEW.dpr, u = VIEW.u, cw = VIEW.cw, ch = VIEW.ch, p = G.player, d3 = !!G.is3D;
-  if (d3) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height); skyClock += dt; }
+  const c = ctx, dpr = VIEW.dpr, u = VIEW.u, cw = VIEW.cw, ch = VIEW.ch, p = G.player;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   // hurt vignette
   const lowHp = p.alive && p.hp <= 6 ? (.25 + Math.sin(skyClock * 5) * .12) : 0;
   const vig = Math.max(G.hurtFlash, lowHp);
   if (vig > 0) { const g = c.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * .35, cw / 2, ch / 2, Math.max(cw, ch) * .75); g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(200,0,0,${Math.min(.55, vig)})`); c.fillStyle = g; c.fillRect(0, 0, cw, ch); }
-  if (d3) GAME3D.hud(c, u, cw, ch);
   // ---- timer
   const reached = G.toEnd !== null;
   const tt = reached ? G.toEnd : G.run;
   const ts = 30 * u, pw = 196 * u, ph = 52 * u, px = cw / 2 - pw / 2, py = 14 * u;
   let by = py;
-  if (d3) by += GAME3D.compass(c, u, cw / 2, py) + 8 * u; else {
   pill(c, px, py, pw, ph, 'rgba(14,17,30,.78)', reached ? 'rgba(251,191,36,.9)' : 'rgba(255,255,255,.14)');
   c.font = `600 ${11 * u}px ${FONT}`; c.textAlign = 'center'; c.fillStyle = reached ? '#fbbf24' : 'rgba(255,255,255,.55)';
   c.fillText(reached ? 'END REACHED' : 'TIME', cw / 2, py + 12 * u);
   monoText(c, fmtTime(tt), cw / 2, py + ph * .6, ts, reached ? '#fde68a' : '#ffffff');
-  by = py + ph + 8 * u; }
+  by = py + ph + 8 * u;
   const narrow = cw < 640;
   if (narrow) { by += drawObjective(c, u, 14 * u, by, cw - 28 * u, pw) + 8 * u; if (G.dim === 'over') by += drawMinimap(c, u, by, cw - 28 * u) + 8 * u; }
   else { drawObjective(c, u, 14 * u, 14 * u, cw * .42, pw); if (G.dim === 'over') drawMinimap(c, u); }
@@ -390,11 +387,8 @@ function drawHUD(dt) {
   // ---- hearts & hunger
   const hs = 18 * u, hy = hby - 32 * u;
   const blink = p.invul > 0 && Math.sin(p.invul * 30) > 0;
-  if (!G.creative) {
-  if (d3 && p.air < 9.5) for (let i = 0; i < Math.ceil(p.air); i++) { const bx = hbx + hbw - 18 * u - i * (hs + 2 * u), y2 = hy - 14 * u; c.fillStyle = 'rgba(125,205,255,.75)'; c.beginPath(); c.arc(bx, y2, hs * .36, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(bx - hs * .12, y2 - hs * .12, hs * .1, 0, TAU); c.fill(); }
   for (let i = 0; i < 10; i++) { const v = p.hp - i * 2; drawHeart(c, hbx + 18 * u + i * (hs + 2 * u), hy, hs, v >= 2 ? 1 : v >= 1 ? .5 : 0, blink); }
   for (let i = 0; i < 10; i++) { const v = p.food - i * 2; drawFood(c, hbx + hbw - 18 * u - i * (hs + 2 * u), hy, hs, v >= 1.5 ? 1 : v >= .5 ? .5 : 0); }
-  }
   if (p.armor) {
     const ax = cw / 2, ay = hy + 2 * u; c.font = `600 ${12 * u}px ${FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(14,17,30,.75)'; rra(c, ax - 30 * u, ay - 2 * u, 60 * u, 20 * u, 10 * u); c.fill();
     c.fillStyle = p.armor.id === I.DARMOR ? '#5eead4' : '#e5e7eb'; c.textBaseline = 'middle'; c.fillText('🛡 ' + Math.round(ITEM[p.armor.id].def * 100) + '%', ax, ay + 8 * u);
@@ -429,7 +423,7 @@ function drawObjective(c, u, ox, oy, maxW, pw) {
   c.font = `600 ${15 * u}px ${FONT}`; c.fillStyle = '#ffffff'; c.fillText(o1, ox + 48 * u, oy + (o2 ? 23 : 25) * u);
   if (o2) { c.font = `500 ${12.5 * u}px ${FONT}`; c.fillStyle = 'rgba(220,226,240,.75)'; c.fillText(o2, ox + 48 * u, oy + 42 * u); }
   c.font = `600 ${11 * u}px ${FONT}`; c.fillStyle = 'rgba(255,255,255,.45)';
-  c.fillText(G.is3D ? `DAY ${G.dayCount} · ${GAME3D.placeName().toUpperCase()}` : G.dim === 'end' ? 'THE END' : `DAY ${G.dayCount} · ${BIOME_NAME[G.world.biome[clamp(Math.floor(p.cx), 0, G.world.w - 1)]].toUpperCase()}`, ox + 48 * u, oy + oh - 10 * u);
+  c.fillText(G.dim === 'end' ? 'THE END' : `DAY ${G.dayCount} · ${BIOME_NAME[G.world.biome[clamp(Math.floor(p.cx), 0, G.world.w - 1)]].toUpperCase()}`, ox + 48 * u, oy + oh - 10 * u);
   c.restore();
   return oh;
 }

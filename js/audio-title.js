@@ -2,14 +2,18 @@
 // =====================================================================
 //  Audio (synthesized), title scene, menus, input, main loop
 // =====================================================================
-let AC = null, master = null, musicBus = null, muted = false, musicT = 4;
+let AC = null, master = null, musicBus = null, sfxBus = null, muted = false, musicT = 4;
+const VOL = { sfx: 1, music: 1, voice: 1, subs: true };
+try { Object.assign(VOL, JSON.parse(localStorage.getItem('chasesCrafting.vol') || '{}')); } catch (e) { }
+function setVol() { if (AC) { sfxBus.gain.value = VOL.sfx; musicBus.gain.value = .9 * VOL.music; } try { localStorage.setItem('chasesCrafting.vol', JSON.stringify(VOL)); } catch (e) { } }
+function duck(on) { if (AC) musicBus.gain.setTargetAtTime(.9 * VOL.music * (on ? .35 : 1), AC.currentTime, .3); }   // music steps back while Zenith talks
 const lastSfx = {};
 function initAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    master = AC.createGain(); master.gain.value = muted ? 0 : .55; master.connect(AC.destination);
-    musicBus = AC.createGain(); musicBus.gain.value = .9;
+    master = AC.createGain(); master.gain.value = muted ? 0 : .55; master.connect(AC.destination); sfxBus = AC.createGain(); sfxBus.gain.value = VOL.sfx; sfxBus.connect(master);
+    musicBus = AC.createGain(); musicBus.gain.value = .9 * VOL.music;
     const dl = AC.createDelay(1), fb = AC.createGain(), wet = AC.createGain();
     dl.delayTime.value = .38; fb.gain.value = .38; wet.gain.value = .35;
     musicBus.connect(master); musicBus.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(master);
@@ -19,7 +23,7 @@ function tone(freq, dur, type = 'sine', vol = .2, slide = 0, delay = 0, dest) {
   const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t + dur);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(.02, dur * .2)); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + dur + .05);
+  o.connect(g); g.connect(dest || sfxBus); o.start(t); o.stop(t + dur + .05);
 }
 let NOISEBUF = null;
 function noise(dur, vol = .2, freq = 1000, type = 'lowpass', delay = 0, slideTo = 0, q = 1) {
@@ -27,18 +31,42 @@ function noise(dur, vol = .2, freq = 1000, type = 'lowpass', delay = 0, slideTo 
   const t = AC.currentTime + delay, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
   s.buffer = NOISEBUF; f.type = type; f.frequency.setValueAtTime(freq, t); if (slideTo) f.frequency.exponentialRampToValueAtTime(slideTo, t + dur); f.Q.value = q;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random() * 1.5); s.stop(t + dur + .05);
+  s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t, Math.random() * 1.5); s.stop(t + dur + .05);
 }
-function sfx(name) {
+// one short burst of filtered noise with a soft attack, used to build footsteps and block sounds
+function grain(delay, dur, vol, freq, type = 'bandpass', q = 1, attack = .004) { if (!NOISEBUF) noise(.01, .0001); const t = AC.currentTime + delay, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = NOISEBUF; s.playbackRate.value = .85 + Math.random() * .3; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t, Math.random() * 1.5); s.stop(t + dur + .02); }
+// what each kind of block sounds like when you walk on it, hit it, break it or put it down. v is loudness, p pitch
+const MATS = {
+  grass(v, p) { for (let i = 0; i < 3; i++) grain(i * .022 + Math.random() * .012, .07, v * .55, 2600 * p + Math.random() * 1400, 'bandpass', .8, .012); grain(0, .06, v * .5, 420 * p, 'lowpass'); },
+  dirt(v, p) { grain(0, .09, v * .9, 520 * p, 'lowpass', .7, .006); grain(.03, .06, v * .4, 1300 * p, 'bandpass', .8, .01); },
+  stone(v, p) { grain(0, .035, v * 1.1, 2300 * p, 'bandpass', 2.2, .001); grain(.004, .09, v * .8, 380 * p, 'lowpass', 1, .002); tone(250 * p, .045, 'triangle', v * .22, .6); },
+  wood(v, p) { tone(196 * p, .085, 'triangle', v * .8, .72); tone(392 * p, .04, 'sine', v * .3, .7); grain(0, .05, v * .75, 900 * p, 'bandpass', 1.4, .002); },
+  sand(v, p) { grain(0, .13, v * .7, 3600 * p, 'highpass', .5, .02); grain(.03, .09, v * .5, 1500 * p, 'bandpass', .6, .02); },
+  gravel(v, p) { for (let i = 0; i < 5; i++) grain(i * .018 + Math.random() * .014, .03, v * (.5 + Math.random() * .5), 1500 * p + Math.random() * 2600, 'bandpass', 2.4, .002); grain(0, .08, v * .4, 420, 'lowpass'); },
+  snow(v, p) { for (let i = 0; i < 3; i++) grain(i * .035, .07, v * .55, 1150 * p + i * 260, 'bandpass', 1.6, .018); },
+  cloth(v, p) { grain(0, .11, v * .9, 340 * p, 'lowpass', .6, .014); },
+  glass(v, p) { tone(2100 * p, .07, 'sine', v * .28, .9); tone(3150 * p, .05, 'sine', v * .16, .92, .006); grain(0, .03, v * .5, 5200, 'highpass', .8, .001); },
+  leaf(v, p) { for (let i = 0; i < 4; i++) grain(i * .016 + Math.random() * .01, .06, v * .45, 3600 * p + Math.random() * 1800, 'bandpass', .9, .008); },
+  water(v, p) { grain(0, .16, v * .8, 760 * p, 'bandpass', .9, .02); tone(300 * p, .12, 'sine', v * .16, 1.7, .03); },
+  metal(v, p) { tone(820 * p, .09, 'square', v * .10, .96); tone(1240 * p, .12, 'sine', v * .22, .97); grain(0, .02, v * .6, 4200, 'highpass', 1, .001); },
+};
+// sounds that belong to a material: true when it played
+function matSfx(name, mat) {
+  const m = MATS[mat] || MATS.stone, p = .92 + Math.random() * .16;
+  if (name === 'step') m(.075, p); else if (name === 'land') { m(.15, p * .85); grain(0, .1, .12, 180, 'lowpass', 1, .003); } else if (name === 'dig') m(.13, p * .9); else if (name === 'place') { m(.21, p * .92); grain(.004, .05, .12, 260, 'lowpass'); }
+  else if (name === 'break') { m(.27, p * .86); setTimeout(() => { if (AC && !muted) m(.16, p * 1.05); }, 46); setTimeout(() => { if (AC && !muted) m(.09, p * 1.2); }, 95); if (mat === 'glass') for (let i = 0; i < 5; i++) tone(1700 + Math.random() * 2600, .16, 'sine', .035, .8, i * .03); } else return false; return true;
+}
+function sfx(name, arg) {
   if (!AC || muted) return;
   const now = AC.currentTime; if (lastSfx[name] && now - lastSfx[name] < .035) return; lastSfx[name] = now;
   try {
+    if (typeof arg === 'string' && matSfx(name, arg)) return;
     switch (name) {
       case 'dig': noise(.07, .1, 700 + Math.random() * 900); break;
       case 'step': noise(.05, .045, 420 + Math.random() * 260); break;
       case 'break': noise(.16, .2, 1100); tone(110, .08, 'square', .04, .6); break;
       case 'place': noise(.06, .16, 550); tone(170, .06, 'triangle', .09); break;
-      case 'pickup': tone(620 + Math.random() * 120, .08, 'sine', .1, 1.6); break;
+      case 'pickup': { const f = 560 + Math.random() * 380; tone(f, .07, 'sine', .11, 1.9); tone(f * 2, .04, 'sine', .03, 1.7); break; }
       case 'hit': noise(.08, .22, 750); tone(150, .1, 'square', .06, .5); break;
       case 'hitSoft': noise(.07, .14, 900); break;
       case 'hurt': tone(330, .2, 'square', .08, .55); noise(.08, .1, 900); break;
@@ -48,8 +76,21 @@ function sfx(name) {
       case 'boom': noise(.6, .35, 1200, 'lowpass', 0, 120); break;
       case 'craft': tone(660, .12, 'triangle', .1); tone(990, .16, 'triangle', .08, 0, .07); break;
       case 'eat': for (let i = 0; i < 3; i++) noise(.06, .12, 1600, 'bandpass', i * .09); break;
-      case 'chest': tone(200, .14, 'triangle', .09, 1.5); noise(.12, .07, 500); break;
+      case 'chest': tone(118, .3, 'sawtooth', .022, 1.7); tone(200, .16, 'triangle', .08, 1.5); grain(0, .28, .07, 640, 'bandpass', 3, .05); break;
       case 'click': tone(880, .035, 'sine', .05); break;
+      case 'press': grain(0, .03, .16, 1500, 'bandpass', 1.6, .001); tone(210, .05, 'triangle', .07, .7); break;
+      case 'no': tone(170, .09, 'triangle', .07, .8); break;
+      case 'whoosh': grain(0, .15, .05, 900, 'bandpass', .8, .05); break;
+      case 'gulp': tone(170, .12, 'sine', .14, 1.7); tone(130, .1, 'sine', .1, 1.5, .1); break;
+      case 'door': tone(arg ? 150 : 128, .13, 'triangle', .11, arg ? 1.35 : .72); grain(0, .1, .12, 700, 'bandpass', 2.4, .01); grain(.09, .05, .2, arg ? 420 : 300, 'lowpass', 1, .002); break;
+      case 'goal': [659, 831, 988, 1319].forEach((f, i) => { tone(f, .55, 'triangle', .07, 0, i * .075); tone(f * 2, .4, 'sine', .025, 0, i * .075); }); break;
+      case 'mobDie': tone(210, .3, 'sawtooth', .05, .45); grain(0, .2, .16, 520, 'bandpass', 1.2, .01); break;
+      case 'splash': grain(0, .35, .3, 1100, 'bandpass', .6, .01); grain(.08, .4, .16, 2600, 'bandpass', .7, .05); tone(190, .2, 'sine', .07, 1.8, .05); break;
+      case 'ambWind': grain(0, 4.5, .028, 420, 'bandpass', .9, 1.8); break;
+      case 'ambBird': { const b = 2300 + Math.random() * 1400; for (let i = 0, n = 2 + Math.random() * 3 | 0; i < n; i++) tone(b * (1 + (Math.random() - .5) * .18), .09, 'sine', .016, 1.25, i * .13); break; }
+      case 'ambCricket': for (let i = 0; i < 5; i++) tone(4300, .028, 'sine', .010, 1, i * .055); break;
+      case 'ambDrip': tone(1250 + Math.random() * 500, .12, 'sine', .03, 1.9); tone(760, .16, 'sine', .014, 1.5, .09); break;
+      case 'ambCave': tone(68 + Math.random() * 18, 4.2, 'sine', .075, .82); tone(101, 3.4, 'triangle', .022, .78, .5); break;
       case 'equip': noise(.12, .12, 2600, 'bandpass'); tone(620, .08, 'triangle', .06); break;
       case 'portal': tone(160, 1.8, 'sine', .14, 4); tone(240, 1.8, 'triangle', .06, 3); noise(1.5, .08, 400, 'bandpass', 0, 3200, 2); break;
       case 'eye': tone(880, .35, 'sine', .09); tone(1320, .5, 'sine', .07, 0, .12); tone(1760, .5, 'sine', .04, 0, .24); break;
@@ -57,7 +98,7 @@ function sfx(name) {
       case 'dragonHurt': tone(170, .28, 'sawtooth', .08, .6); noise(.2, .13, 650); break;
       case 'fireball': noise(.5, .13, 600, 'bandpass', 0, 1600, 2); tone(220, .4, 'sine', .05, 2); break;
       case 'breath': noise(1.4, .12, 800, 'bandpass', 0, 400, 1.5); break;
-      case 'bow': noise(.09, .14, 2200, 'highpass'); tone(380, .12, 'triangle', .07, .5); break;
+      case 'bow': { const v = typeof arg === 'number' ? .5 + arg * .6 : 1; grain(0, .16, .16 * v, 1900, 'bandpass', .7, .004); tone(330 * (1.2 - v * .2), .14, 'triangle', .09 * v, .45); tone(82, .1, 'sine', .1 * v, .7); break; }
       case 'draw': noise(.35, .05, 1200, 'bandpass', 0, 2600, 3); break;
       case 'thunk': noise(.05, .1, 500); break;
       case 'fuse': noise(1.5, .1, 3200, 'highpass'); break;
@@ -81,27 +122,28 @@ function musicTick(dt) {
     tone(f, 2.2, 'sine', .045, 0, d, musicBus); tone(f * 2, 1.2, 'triangle', .012, 0, d, musicBus);
   }
 }
-function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : .55; document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔊'; document.getElementById('btnSound').textContent = muted ? 'Sound: Off' : 'Sound: On'; }
+function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : .55; $('muteBtn').textContent = muted ? '🔇' : '🔊'; $('btnSound').textContent = muted ? 'Sound: Off' : 'Sound: On'; if (muted) VOICE3.hush(); }
 
 // ---------------------------------------------------------------------
 //  Title scene
 // ---------------------------------------------------------------------
 let TITLE = null;
-const SPLASHES = ['Now in 2D and 3D!', 'Punch trees!', 'Mind the creepers!', 'Speedrun it!', 'Find the portal!', '100% blocky!', 'Beat the dragon!', 'Random every time!', 'Torches = safety!', 'Ender Eyes x3!', 'Day and night!', 'Clean pixels!'];
+const SPLASHES = ['Now in 2D and 3D!', 'Punch trees!', 'Mind the Boomcaps!', '100% blocky!', 'Light the beacon!', 'Different every time!', 'Torches = safety!', 'Day and night!', 'Clean pixels!', 'Now with sunbeams!', 'Zenith says hi!', 'Knock before entering!', 'Beat the dragon!'];
 function makeTitle() {
   const w = genOverworld((Math.random() * 1e9) | 0, { w: 720 });
   TITLE = { world: w, cam: { x: 60, y: 30 }, time: .12, daylight: 1, mobs: [], drops: [], proj: [], parts: [], clouds: [], toasts: [], player: null, crystals: null, dragon: null, shake: 0, isTitle: true };
   for (const s of w.spawns) { const m = new Mob(s.t, s.x, s.y - (MOB[s.t].h - 1)); m.y = w.topSolid(Math.floor(s.x)) - m.h; TITLE.mobs.push(m); }
 }
 function enterTitle() {
-  closeInventory(true);
-  if (!TITLE) makeTitle();
-  G = TITLE; chunks.reset(G.world, VIEW.P); STATE = 'title';
+  closeInventory(true); VOICE3.hush();
+  if (GAME3D) GAME3D.title();   // a real 3D world turning slowly behind the menu
+  else { if (!TITLE) makeTitle(); G = TITLE; chunks.reset(G.world, VIEW.P); STATE = 'title'; }
   hideAll(); $('titleScreen').classList.add('show');
   $('splash').textContent = SPLASHES[Math.random() * SPLASHES.length | 0];
-  const b = loadBest(); $('bestTime').textContent = b ? `🏆 Best time: ${fmtTime(b.total)}` : '';
+  const b = loadBest(); $('bestTime').textContent = b ? `★ Best 2D time: ${fmtTime(b.total)}` : '';
 }
 function updateTitle(dt) {
+  if (G && G.is3D) { GAME3D.titleTick(dt); return; }
   const S = TITLE; if (!S) return;
   S.time = (S.time + dt / 70) % 1; S.daylight = dayCurve(S.time);
   S.cam.x += dt * 3.2; if (S.cam.x > S.world.w - VIEW.tw - 50) S.cam.x = 50;
@@ -112,7 +154,7 @@ function updateTitle(dt) {
 // ---------------------------------------------------------------------
 //  Screens
 // ---------------------------------------------------------------------
-function hideAll() { for (const id of ['titleScreen', 'worlds', 'settings', 'howTo', 'pause', 'gameOver', 'victory']) $(id).classList.remove('show'); }
+function hideAll() { for (const id of ['titleScreen', 'worlds', 'settings', 'howTo', 'pause', 'gameOver', 'victory', 'goals3', 'intro', 'finale', 'binds']) $(id).classList.remove('show'); }
 function loadBest() { try { return JSON.parse(localStorage.getItem('chasesCrafting.best') || 'null'); } catch (e) { return null; } }
 function saveBest(b) { try { localStorage.setItem('chasesCrafting.best', JSON.stringify(b)); } catch (e) { } }
 const CAUSES = { 'a Creeper': 'Blown up by a Creeper', 'a long fall': 'Fell from a high place', 'the Void': 'Fell into the void', 'starvation': 'Starved to death', 'a Cactus': 'Poked to death by a cactus', 'the deep water': 'Ran out of air underwater', 'a Boomcap': 'Blown up by a Boomcap', 'your own command': 'Typed /kill', 'Dragon breath': 'Engulfed by dragon breath', 'an exploding crystal': 'Caught in a crystal explosion' };
@@ -121,7 +163,7 @@ function showGameOver() {
   if (STATE !== 'dead') return;
   $('deathCause').textContent = CAUSES[G.deathCause] || ('Slain by ' + G.deathCause);
   const total = G.toEnd !== null ? G.toEnd + G.bossRun : G.run;
-  $('deathStats').innerHTML = statBox(fmtTime(total), 'Time survived') + statBox(G.dim === 'end' ? 'The End' : 'Day ' + G.dayCount, 'Reached') + statBox(G.stats.kills, 'Mobs defeated') + statBox(G.stats.mined, 'Blocks mined');
+  $('deathStats').textContent = `${G.dim === 'end' ? 'The End' : 'Day ' + G.dayCount}  ·  ${fmtTime(total)}  ·  ${G.stats.kills} beaten  ·  ${G.stats.mined} blocks mined`;
   $('gameOver').classList.add('show');
 }
 function showVictory() {

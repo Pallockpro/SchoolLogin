@@ -1,0 +1,90 @@
+"use strict";
+// =====================================================================
+//  Goals for 3D survival worlds: one clear thing to do at a time,
+//  in three chapters, plus extras you can do whenever you like.
+// =====================================================================
+const GOALS3 = (() => {
+const has = (...ids) => G.player.inv.some(s => s && ids.includes(s.id)) || G.player.arm.some(a => a && ids.includes(a.id));
+const cnt = k => (G.goals.c && G.goals.c[k]) || 0, shards = () => Math.min(3, countItem(G.player.inv, I.SHARD) + G.shards), K = (d, t) => () => TOUCH ? t : d;
+const CHAPTERS = ['Getting Started', 'Getting Stronger', 'The Sky Beacon'];
+// t title, h how to do it, ic picture, n how many, p progress so far
+const MAIN = [
+  { id: 'wood', ch: 0, t: 'Chop down a tree', h: K('Hold left click on a tree trunk.', 'Aim at a tree trunk and hold your finger down.'), ic: T.LOG, n: 4, p: () => cnt('log') },
+  { id: 'planks', ch: 0, t: 'Make planks', h: K('Press E, click the planks in the recipe book, then take them from the square on the right.', 'Open the backpack, tap the planks in the recipe book, then take them from the square on the right.'), ic: T.PLANKS, n: 1, p: () => has(...BLOCKS3.PLANKS) ? 1 : cnt('planks') },
+  { id: 'table', ch: 0, t: 'Build a crafting table', h: K('Fill the four squares with planks. Then hold the table and right click the ground.', 'Fill the four squares with planks. Then hold the table and tap the ground.'), ic: T.TABLE, n: 1, p: () => cnt('p' + T.TABLE) },
+  { id: 'wpick', ch: 0, t: 'Craft a wooden pickaxe', h: K('Right click the table. Three planks on top, two sticks in a line below.', 'Tap the table. Three planks on top, two sticks in a line below.'), ic: I.WPICK, n: 1, p: () => has(I.WPICK, I.SPICK, I.IPICK, I.DPICK) ? 1 : cnt('c' + I.WPICK) },
+  { id: 'stone', ch: 0, t: 'Mine cobblestone', h: () => 'Hold the pickaxe and dig into grey stone.', ic: T.COBBLE, n: 11, p: () => Math.max(cnt('cobble'), countItem(G.player.inv, T.COBBLE)) },
+  { id: 'spick', ch: 0, t: 'Craft a stone pickaxe', h: () => 'Better picks dig faster, and only stone or better can mine iron.', ic: I.SPICK, n: 1, p: () => has(I.SPICK, I.IPICK, I.DPICK) ? 1 : cnt('c' + I.SPICK) },
+  { id: 'torch', ch: 1, t: 'Craft torches', h: () => 'Dig up coal, the stone with black spots, and add a stick.', ic: T.TORCH, n: 1, p: () => has(T.TORCH) ? 1 : cnt('c' + T.TORCH) },
+  { id: 'furnace', ch: 1, t: 'Craft a furnace', h: () => 'Put 8 cobblestone in a ring on the crafting table, then place it.', ic: T.FURNACE, n: 1, p: () => cnt('p' + T.FURNACE) },
+  { id: 'iron', ch: 1, t: 'Smelt iron', h: K('Dig up orange-spotted ore. Right click the furnace, ore on top, coal below.', 'Dig up orange-spotted ore. Tap the furnace, ore on top, coal below.'), ic: I.IRON, n: 3, p: () => Math.max(cnt('c' + I.IRON), countItem(G.player.inv, I.IRON)) },
+  { id: 'ipick', ch: 1, t: 'Craft an iron pickaxe', h: () => 'Now you can mine gold and diamonds.', ic: I.IPICK, n: 1, p: () => has(I.IPICK, I.DPICK) ? 1 : cnt('c' + I.IPICK) },
+  { id: 'night', ch: 1, t: 'Make it through a night', h: () => 'Stay near torches, or craft a bedroll from wool and planks and sleep.', ic: T.BEDROLL, n: 1, p: () => G.dayCount > 1 ? 1 : 0 },
+  { id: 'shard1', ch: 2, t: 'Find the first Star Shard', h: () => 'Follow the golden light to a ruin tower. Climb the ladder inside and open the chest.', ic: I.SHARD, n: 1, p: shards, go: 'tower' },
+  { id: 'shard2', ch: 2, t: 'Find the second Star Shard', h: () => 'Another tower is glowing. Bring food and torches.', ic: I.SHARD, n: 2, p: shards, go: 'tower' },
+  { id: 'shard3', ch: 2, t: 'Find the last Star Shard', h: () => 'One more tower to go.', ic: I.SHARD, n: 3, p: shards, go: 'tower' },
+  { id: 'light', ch: 2, t: 'Light the Sky Beacon', h: K('Follow the blue light home. Hold the shards and right click the beacon.', 'Follow the blue light home. Hold the shards and tap the beacon.'), ic: T.BEACON, n: 3, p: () => G.shards, go: 'beacon' },
+];
+const EXTRA = [
+  { id: 'x_sleep', t: 'Sweet dreams', h: () => 'Sleep in a bedroll.', ic: T.BEDROLL, n: 1, p: () => cnt('sleep') },
+  { id: 'x_farm', t: 'Green thumb', h: () => 'Turn grass over with a hoe and grow wheat from seeds.', ic: I.HOE + 1, n: 1, p: () => cnt('till') },
+  { id: 'x_cook', t: 'Hot dinner', h: () => 'Cook raw meat in a furnace.', ic: I.COOKED, n: 1, p: () => has(I.COOKED) ? 1 : cnt('c' + I.COOKED) },
+  { id: 'x_boat', t: 'Set sail', h: () => 'Craft a boat and row it.', ic: I.BOAT, n: 1, p: () => G.player.boat ? 1 : 0 },
+  { id: 'x_hunt', t: 'Monster hunter', h: () => 'Beat 15 monsters.', ic: I.ISWORD, n: 15, p: () => cnt('kill') },
+  { id: 'x_build', t: 'Master builder', h: () => 'Place 200 blocks.', ic: T.BRICK, n: 200, p: () => G.stats.placed },
+  { id: 'x_dia', t: 'Shiny!', h: () => 'Find a diamond. They hide near the bottom of the world.', ic: I.DIAMOND, n: 1, p: () => has(I.DIAMOND, I.DPICK, I.DSWORD, I.DAXE, I.DARMOR) ? 1 : 0 },
+  { id: 'x_armor', t: 'Suit up', h: () => 'Put on armor.', ic: I.IRONSET + 1, n: 1, p: () => G.player.arm.some(a => a) ? 1 : 0 },
+  { id: 'x_high', t: 'Top of the world', h: () => 'Stand on a mountain above height 70.', ic: T.SNOW, n: 1, p: () => G.player.onGround && G.player.y > 70 ? 1 : 0 },
+  { id: 'x_gold', t: 'Golden snack', h: () => 'Eat a golden apple.', ic: I.GAPPLE, n: 1, p: () => cnt('e' + I.GAPPLE) },
+  { id: 'x_bow', t: 'Sharp shooter', h: () => 'Craft a bow.', ic: I.BOW, n: 1, p: () => has(I.BOW) ? 1 : cnt('c' + I.BOW) },
+];
+const st = () => { if (!G.goals.done) G.goals.done = {}; if (!G.goals.c) G.goals.c = {}; return G.goals; };
+const done = id => !!(G.goals.done && G.goals.done[id]), on3 = () => G && G.is3D && !G.isTitle && !G.creative;
+const current = () => on3() ? MAIN.find(g => !done(g.id)) || null : null;
+// something happened in the world
+function on(what, arg) {
+  if (!on3()) return; const c = st().c, add = (k, n = 1) => { c[k] = (c[k] || 0) + n; };
+  if (what === 'pickup') { if (BLOCKS3.LOGS.includes(arg.id)) add('log', arg.n); if (arg.id === T.COBBLE) add('cobble', arg.n); } else if (what === 'craft') { add('c' + arg.id, arg.n); if (BLOCKS3.PLANKS.includes(arg.id)) add('planks', arg.n); } else if (what === 'place') { if (arg === T.TABLE || arg === T.FURNACE) add('p' + arg); } else if (what === 'kill') add('kill'); else if (what === 'eat') add('e' + arg); else if (what === 'sleep' || what === 'till') add(what);
+}
+let wait = 0, bump = 0, last = null;
+function tick(dt) {
+  if (!on3()) return; bump = Math.max(0, bump - dt); wait -= dt; if (wait > 0) return; wait = .3; const s = st(); let any = null;
+  for (const g of [...MAIN, ...EXTRA]) if (!s.done[g.id] && g.p() >= g.n) { s.done[g.id] = G.dayCount; any = g; pop(g); }
+  if (any) { sfx('goal'); const cur = current(); if (MAIN.includes(any)) { bump = 1.2; const chEnd = cur && cur.ch !== any.ch; if (chEnd) setTimeout(() => toastBox(cur.ic, 'Chapter complete!', `Next: ${CHAPTERS[cur.ch]}`), 900); if (any.id !== 'light') VOICE3.say('g_' + any.id); } saveNow(); }
+}
+// sliding card in the corner
+function toastBox(ic, head, text, kind = '') {
+  const box = $('pops'), el = document.createElement('div'); el.className = 'pop ' + kind; el.innerHTML = '<img alt=""><div><b></b><span></span></div>'; el.querySelector('img').src = iconURL(ic); el.querySelector('b').textContent = head; el.querySelector('span').textContent = text; box.append(el); while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => el.classList.add('out'), 5200); setTimeout(() => el.remove(), 5700);
+}
+const pop = g => toastBox(g.ic, MAIN.includes(g) ? 'Goal complete!' : 'Extra complete!', g.t, MAIN.includes(g) ? '' : 'extra');
+// the place to go for the current goal
+let tw = 0, tCache = null;
+function target() {
+  if (!on3()) { return null; } const g = current(), n = performance.now(); if (n > tw) { tw = n + 700; tCache = null; const b = G.world.beacon;
+    if (g && g.go === 'tower') { const t = GAME3D.nextTower(); if (t) tCache = { x: t.x + .5, y: t.y + 12, z: t.z + .5, beam: true, n: 'Ruin tower', c: '#ffc94a' }; } else if (g && g.go === 'beacon') tCache = { x: b.x + .5, y: b.y + 3, z: b.z + .5, n: 'Sky Beacon', c: '#7fe9ff' }; } return tCache;
+}
+
+// ---------------------------------------------------------------------
+//  Goals screen
+// ---------------------------------------------------------------------
+let shown = null;
+function draw() {
+  const cur = current(), rows = [0, 1, 2].map(c => [CHAPTERS[c], MAIN.filter(g => g.ch === c)]).concat([['Extras', EXTRA]]), box = $('goalRows'); box.textContent = '';
+  for (const [name, list] of rows) {
+    const row = document.createElement('div'); row.className = 'grow'; const lab = document.createElement('div'); lab.className = 'gname'; lab.textContent = `${name}  ${list.filter(g => done(g.id)).length}/${list.length}`; const line = document.createElement('div'); line.className = 'gline' + (list === EXTRA ? ' loose' : '');
+    for (const g of list) { const b = document.createElement('button'); b.type = 'button'; b.className = 'gnode' + (done(g.id) ? ' done' : g === cur ? ' now' : ''); b.setAttribute('aria-label', g.t); b.innerHTML = `<img src="${iconURL(g.ic)}" alt="">`; const f = () => info(g); b.onmouseenter = f; b.onfocus = f; b.onclick = f; line.append(b); }
+    row.append(lab, line); box.append(row);
+  }
+  info(shown && !done(shown.id) ? shown : cur || MAIN[MAIN.length - 1]);
+}
+function info(g) { shown = g; const d = done(g.id), p = Math.min(g.n, g.p()); $('goalT').textContent = g.t; $('goalD').textContent = g.h(); const s = $('goalS'); s.textContent = d ? '✓ Done' : g.n > 1 ? `${p} / ${g.n}` : 'Not done yet'; s.className = d ? 'ok' : ''; $('goalInfo').classList.toggle('done', d); }
+const api = {
+  MAIN, EXTRA, CHAPTERS, on, tick, current, target, toastBox, done, get bump() { return bump; }, get open() { return $('goals3').classList.contains('show'); },
+  show() { if (!G || !G.is3D || STATE !== 'playing' && STATE !== 'paused') return; const from = STATE; if (from === 'playing') { closeInventory(true); STATE = 'paused'; GAME3D.unlock(); for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; } hideAll(); $('goals3').dataset.from = from; $('goals3').classList.toggle('creative', !!G.creative); $('goals3').classList.add('show'); if (!G.creative) draw(); sfx('click'); },
+  hide() { const e = $('goals3'); if (!e.classList.contains('show')) return; e.classList.remove('show'); if (e.dataset.from === 'playing') resumeGame(); else $('pause').classList.add('show'); sfx('click'); },
+  // the beacon is lit: let it shine for a moment, then the thank-you card
+  finale() { VOICE3.say('finale', true); if (G.creative) return; const g = G; setTimeout(() => { if (G !== g || STATE !== 'playing') return; $('finStats').textContent = `Day ${G.dayCount}  ·  ${G.stats.mined} blocks mined  ·  ${G.stats.placed} placed  ·  ${G.stats.kills} monsters beaten`; closeInventory(true); STATE = 'paused'; GAME3D.unlock(); snapWorld(); $('finale').classList.add('show'); }, 9500); },
+};
+return api;
+})();

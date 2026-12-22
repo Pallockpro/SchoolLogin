@@ -184,7 +184,8 @@ class Mob extends Ent {
         } else want = Math.sign(dx);
       } else if (t === 'creeper') {
         want = dist > 1.6 ? Math.sign(dx) : 0;
-        if (dist < 2.6) { if (this.fuse === 0) sfx('fuse'); this.fuse += dt; want = 0; }
+        const seen = dist < 4 && lineOfSight(w, this.cx, this.y + .4, p.cx, p.y + .5);   // no exploding through walls
+        if (dist < 2.6 && seen) { if (this.fuse === 0) sfx('fuse'); this.fuse += dt; want = 0; }
         else if (this.fuse > 0) { this.fuse = Math.max(0, this.fuse - dt * 1.5); }
         if (this.fuse >= 1.5) { this.dead = true; explode(this.cx, this.cy, 3.2, 15, 'a Creeper'); return; }
       } else {
@@ -433,7 +434,7 @@ function drawProjGlow(c) {
   }
 }
 function explode(x, y, r, power, cause) {
-  const w = G.world;
+  const w = G.world, open = lineOfSight(w, x, y, G.player.cx, G.player.y + .5) || lineOfSight(w, x, y, G.player.cx, G.player.cy);   // a wall takes the blast for you
   sfx('explode'); G.shake = Math.max(G.shake, .5);
   for (let ty = Math.floor(y - r); ty <= Math.ceil(y + r); ty++) for (let tx = Math.floor(x - r); tx <= Math.ceil(x + r); tx++) {
     const d = Math.hypot(tx + .5 - x, ty + .5 - y); if (d > r - Math.random() * .8) continue;
@@ -445,7 +446,7 @@ function explode(x, y, r, power, cause) {
   burst(x, y, 40, ['#ffffff', '#e5e5e5', '#a3a3a3', '#ffb347'], 9, .9, .3, { grav: -2, round: true, drag: 3 });
   burst(x, y, 20, ['#ff9d2e', '#ffd04a'], 7, .5, .2, { grav: 0, glow: true, drag: 4 });
   const p = G.player, d = Math.hypot(p.cx - x, p.cy - y);
-  if (d < r + 2) { damagePlayer(Math.round(power * (1 - d / (r + 2.5))), cause, x); p.vx += Math.sign(p.cx - x) * 10; p.vy -= 6; }
+  if (d < r + 2 && open) { damagePlayer(Math.round(power * (1 - d / (r + 2.5))), cause, x); p.vx += Math.sign(p.cx - x) * 10; p.vy -= 6; }
   for (const m of G.mobs) if (!m.dead) { const dm = Math.hypot(m.cx - x, m.cy - y); if (dm < r + 1.5) m.hurt(Math.round(power * (1 - dm / (r + 2))), x, 10); }
 }
 function blockDrop(id) {

@@ -10,29 +10,33 @@ function dropSelected(all) {
 }
 addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { if (e.code === 'Escape') { e.target.blur(); menuBack(); } return; }
+  if (['F1', 'F3'].includes(e.code) && G && G.is3D && STATE === 'playing') { e.preventDefault(); if (!e.repeat) e.code === 'F3' ? GUI3.toggleInfo() : GUI3.toggleHud(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
-  const first = !keys[e.code]; keys[e.code] = true;
+  const in3 = STATE === 'playing' && G && G.is3D, code = in3 ? KEYS3.canon(e.code) : e.code; if (in3 && (e.code === 'Tab' || (e.ctrlKey && ['KeyW', 'KeyS', 'KeyD'].includes(e.code)))) e.preventDefault();
+  const first = !keys[code]; keys[code] = true;
   const zk = { Equal: 1.12, NumpadAdd: 1.12, Minus: 1 / 1.12, NumpadSubtract: 1 / 1.12 }[e.code];
   const flatPlay = STATE === 'playing' && !G.is3D;
   if ((zk || ((e.ctrlKey || e.metaKey) && (e.code === 'Digit0' || e.code === 'Numpad0'))) && flatPlay) {
     e.preventDefault(); if (zk) setZoom(ZOOM * zk); else setZoom(1); return;
   }
   if ((e.code === 'Digit0' || e.code === 'Numpad0') && flatPlay) { setZoom(1); return; }
-  if (e.code === 'KeyM' && first) toggleMute();
+  if (code === 'KeyM' && first) toggleMute();
   if (!first) return;
   if (STATE === 'playing') {
     initAudio();
-    if ((e.code === 'KeyT' || e.code === 'Slash') && !invOpen && G.is3D) { e.preventDefault(); openChat(e.code === 'Slash' ? '/' : ''); return; }
-    if (G.is3D && !invOpen) GAME3D.key(e.code);
-    if (e.code === 'KeyE') { invOpen ? closeInventory() : openInventory(null); }
+    if ((code === 'KeyT' || e.code === 'Slash') && !invOpen && G.is3D) { e.preventDefault(); openChat(e.code === 'Slash' ? '/' : ''); return; }
+    if (G.is3D && invOpen && GUI3.key(code)) return;
+    if (G.is3D && code === 'KeyG' && !invOpen) { GOALS3.show(); return; }
+    if (G.is3D && !invOpen) GAME3D.key(code);
+    if (code === 'KeyE') { invOpen ? closeInventory() : openInventory(null); }
     else if (e.code === 'Escape') { invOpen ? closeInventory() : pauseGame(); }
-    else if (/^Digit[1-9]$/.test(e.code)) { G.player.sel = +e.code.slice(5) - 1; if (invOpen) renderInventory(); }
-    else if (e.code === 'KeyQ' && !invOpen) dropSelected(e.ctrlKey);
-  } else if (e.code === 'Escape') menuBack();
+    else if (/^Digit[1-9]$/.test(code)) { G.player.sel = +code.slice(5) - 1; if (invOpen) renderInventory(); }
+    else if (code === 'KeyQ' && !invOpen) dropSelected(e.ctrlKey);
+  } else if (e.code === 'Escape' || (KEYS3.canon(e.code) === 'KeyG' && GOALS3.open)) menuBack();
   else if (STATE === 'title' && e.code === 'Enter' && $('titleScreen').classList.contains('show') && e.target === document.body) openWorlds();
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
-canvas.addEventListener('mousedown', e => { initAudio(); if (chatOpen) { closeChat(); return; } if (G && G.is3D && STATE === 'playing' && !invOpen && GAME3D.wantLock()) return; if (e.button === 0) { mouse.l = true; mouse.lP = true; } if (e.button === 2) { mouse.r = true; mouse.rP = true; } });
+addEventListener('keyup', e => { keys[e.code] = false; keys[KEYS3.canon(e.code)] = false; });
+canvas.addEventListener('mousedown', e => { initAudio(); if (chatOpen) { closeChat(); return; } if (G && G.is3D && STATE === 'playing' && !invOpen && GAME3D.wantLock()) return; if (e.button === 0) { mouse.l = true; mouse.lP = true; } if (e.button === 2) { mouse.r = true; mouse.rP = true; } if (e.button === 1 && G && G.is3D && STATE === 'playing' && !invOpen) { e.preventDefault(); GAME3D.pickBlock(); } });
 addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) { mouse.r = false; mouse.rR = true; } });
 addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; if (cursorSlot) { elHeld.style.left = e.clientX + 'px'; elHeld.style.top = e.clientY + 'px'; } });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -59,12 +63,23 @@ for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => how
 for (const r of document.querySelectorAll('#newWorld input[type=radio]')) r.onchange = syncNew;
 $('newWorld').onsubmit = e => { e.preventDefault(); createWorld(); };
 $('setRd').oninput = e => { if (GAME3D) GAME3D.rd = +e.target.value; syncSettings(); };
-$('setSens').oninput = e => { if (GAME3D) GAME3D.sens = +e.target.value / 100; syncSettings(); };
+$('setFov').oninput = e => changeOption(o => { o.fov = +e.target.value; });
+$('setSens').oninput = e => changeOption(o => { o.sens = +e.target.value / 100; });
+$('oGfx').onclick = () => changeOption(o => { o.gfx = GFX[(GFX.indexOf(o.gfx) + 1) % 4]; if (o.gfx === 'auto') delete o.auto; GAME3D.applyGfx(); });
+$('oGui').onclick = () => { changeOption(o => { o.gui = ((+o.gui || 0) + 1) % 5; }); GUI3.layout(); GUI3.drawLogo(); };
+$('oBob').onclick = () => changeOption(o => { o.bob = o.bob ? 0 : 1; });
+for (const [id, k] of [['setSfx', 'sfx'], ['setMusic', 'music'], ['setVoice', 'voice']]) $(id).oninput = e => { initAudio(); VOL[k] = +e.target.value / 100; setVol(); syncSettings(); };
+$('setSfx').onchange = () => sfx('dig', 'stone');
+$('oSubs').onclick = () => { VOL.subs = !VOL.subs; setVol(); syncSettings(); };
+$('oKeys').onclick = () => { hideAll(); KEYS3.draw(); $('binds').classList.add('show'); }; $('keysDone').onclick = menuBack; $('keysReset').onclick = () => KEYS3.resetAll();
+$('btnGoals').onclick = () => GOALS3.show(); $('goalsX').onclick = () => GOALS3.hide();
+$('btnIntro').onclick = () => { resumeGame(); VOICE3.after('start'); };
+$('btnKeep').onclick = resumeGame; $('btnFinQuit').onclick = leaveWorld;
 addEventListener('pagehide', () => saveNow());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (STATE === 'playing') pauseGame(); else saveNow(); } });
 $('muteBtn').onclick = () => { initAudio(); toggleMute(); };
 $('btnSound').onclick = () => { initAudio(); toggleMute(); };
-for (const b of document.querySelectorAll('.btn')) b.addEventListener('mouseenter', () => sfx('click'));
+document.addEventListener('click', e => { if (e.target.closest('.bt,.wplay,.kind,.seg,.tabs button')) sfx('press'); }, true);
 
 
 // ---------------------------------------------------------------------
@@ -123,7 +138,7 @@ canvas.addEventListener('pointerup', worldTouchEnd); canvas.addEventListener('po
 function touchTick() {
   if (worldTouch && !worldTouch.mode && !(G.is3D && worldTouch.moved) && performance.now() - worldTouch.t0 > 230) { worldTouch.mode = 'hold'; mouse.l = true; mouse.lP = true; }
   const b = document.body.classList, pl = STATE === 'playing' && !invOpen;
-  if (b.contains('playing') !== pl) b.toggle('playing', pl);
+  if (b.contains('playing') !== pl) b.toggle('playing', pl); const soft = !!(G && G.is3D && document.querySelector('.menu.show:not(#titleScreen):not(#gameOver)')); if (b.contains('soft') !== soft) b.toggle('soft', soft);
   if (!pl && worldTouch) releaseTouch();
 }
 // joystick: drag & hold to move, push to the edge to sprint, push up to jump
@@ -181,7 +196,7 @@ function frame(now) {
     while (acc >= 1 / 60 && n < 5) { update(1 / 60); acc -= 1 / 60; n++; }
     if (n >= 5) acc = 0;
     if (STATE === 'victory') drawFX(dt);
-    else if (G && G.is3D) { GAME3D.render(dt); drawHUD(dt); }
+    else if (G && G.is3D) { GAME3D.render(dt, acc * 60); GUI3.hud(dt); if (invOpen) GUI3.tick(); if (STATE === 'loading') loadTick(dt); else VOICE3.tick(dt); }
     else if (G) { renderScene(G, dt); if (!G.isTitle) drawHUD(dt); }
     autosave(dt);
     musicTick(dt); touchTick();
