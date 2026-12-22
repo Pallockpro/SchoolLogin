@@ -364,11 +364,8 @@ function onPickup(id, n = 1) {
 }
 function pickupDrop(d) {
   const p = G.player, s = d.slot;
-  const left = addToSlots(p.inv, s.id, s.n, INV_ORDER);
+  const left = stow(p.inv, s, INV_ORDER);
   if (left === s.n) return false;
-  if (s.d !== undefined && left === 0) { // keep durability on tools picked back up
-    for (const q of p.inv) if (q && q.id === s.id && q.d === ITEM[s.id].dur) { q.d = s.d; break; }
-  }
   onPickup(s.id, s.n - left);
   sfx('pickup');
   if (left > 0) { s.n = left; return false; }
@@ -450,11 +447,11 @@ function save2D() {
   for (const k of ['w', 'h', 'kind', 'fg', 'bg', 'skyH', 'biome', 'surf', 'chests', 'villages', 'portal', 'spawns', 'seed', 'sea', 'spawnX', 'spawnY']) if (w[k] !== undefined) wd[k] = w[k];
   const mobs = (inEnd ? G.overMobs || [] : G.mobs).filter(m => !m.dead && !m.d.hostile).map(m => [m.type, m.x, m.y, m.hp, m.home ? w.villages.indexOf(m.home) : -1]);
   return { world: wd, time: G.time, dayCount: G.dayCount, run: G.run, stats: G.stats, tut: G.tut, eyesPlaced: G.eyesPlaced, mobs, drops: inEnd ? [] : G.drops.filter(d => !d.dead).map(d => [d.x, d.y, d.slot]),
-    player: { x: pos.x, y: pos.y, hp: p.alive ? p.hp : 20, food: p.alive ? p.food : 20, inv: p.alive ? p.inv : new Array(36).fill(null), armor: p.armor, sel: p.sel } };
+    player: { x: pos.x, y: pos.y, hp: p.alive ? p.hp : 20, food: p.alive ? p.food : 20, inv: p.alive ? p.inv : new Array(36).fill(null), armor: p.armor, sel: p.sel }, loose: cursorSlot ? [cursorSlot] : [] };
 }
 function load2D(d) {
   for (const k of ['time', 'dayCount', 'run', 'stats', 'tut', 'eyesPlaced']) G[k] = d[k];
-  Object.assign(G.player, d.player); G.player.fallStart = G.player.y; G.player.invul = 1.5;
+  Object.assign(G.player, d.player); for (const s of d.loose || []) if (stow(G.player.inv, s, INV_ORDER)) G.drops.push(new Drop(G.player.x, G.player.y, s, 0, 0)); G.player.fallStart = G.player.y; G.player.invul = 1.5;
   for (const [t, x, y, hp, v] of d.mobs) { const m = new Mob(t, x, y); m.x = x; m.hp = hp; if (v >= 0) m.home = G.world.villages[v]; G.mobs.push(m); }
   for (const [x, y, s] of d.drops || []) { const q = new Drop(x, y, s, 0, 0); q.x = x; q.y = y; G.drops.push(q); }
 }
@@ -482,7 +479,7 @@ function nearStations() {
   return st;
 }
 function openInventory(ck) {
-  if (STATE !== 'playing' || !G.player.alive) return;
+  if (STATE !== 'playing' || !G.player.alive) return; TINV.reset();
   invOpen = true; chestKey = ck || null; $('craftCol').parentElement.classList.toggle('chestOpen', !!ck); releaseTouch(); mouse.l = mouse.r = false; G.player.mine.p = 0;
   if (G.is3D) { GAME3D.unlock(); GUI3.open(); } else { elInv.classList.add('show'); renderInventory(); }
   sfx(ck ? 'chest' : 'click');
@@ -492,10 +489,10 @@ function openInventory(ck) {
   }
 }
 function closeInventory(silent) {
-  if (!invOpen) return;
+  if (!invOpen) return; TINV.reset();
   invOpen = false; elInv.classList.remove('show'); if (GAME3D) GUI3.close(); elTip.style.display = 'none';
-  if (cursorSlot && G && G.player && G.is3D) { const left = addToSlots(G.player.inv, cursorSlot.id, cursorSlot.n, INV_ORDER); if (left > 0) GAME3D.throwItem(Object.assign({}, cursorSlot, { n: left })); cursorSlot = null; }
-  if (cursorSlot && G) { const left = addToSlots(G.player.inv, cursorSlot.id, cursorSlot.n, INV_ORDER); if (left > 0) spawnDrop(G.player.cx, G.player.y + .5, cursorSlot.id, left, G.player.face * 3, -3); cursorSlot = null; }
+  if (cursorSlot && G && G.player && G.is3D) { const left = stow(G.player.inv, cursorSlot, INV_ORDER); if (left > 0) GAME3D.throwItem(Object.assign({}, cursorSlot, { n: left })); cursorSlot = null; }
+  if (cursorSlot && G) { const left = stow(G.player.inv, cursorSlot, INV_ORDER); if (left > 0) G.drops.push(new Drop(G.player.cx, G.player.y + .5, Object.assign({}, cursorSlot, { n: left }), G.player.face * 3, -3)); cursorSlot = null; }
   elHeld.style.display = 'none'; chestKey = null;
   if (!silent) { sfx('click'); if (G && G.is3D && STATE === 'playing') GAME3D.lock(); }
 }
@@ -520,7 +517,7 @@ function renderInventory() {
   else $('chestCol').style.display = 'none';
   const eyes = countItem(p.inv, I.EYE);
   $('invStats').innerHTML = `Health <b>${Math.ceil(p.hp / 2)}/10</b><br>Hunger <b>${Math.ceil(p.food / 2)}/10</b><br>Armor <b>${p.armor ? Math.round(ITEM[p.armor.id].def * 100) + '%' : 'none'}</b><br>` + `Ender Eyes <b>${G.eyesPlaced + eyes}/${EYES_NEEDED}</b>`;
-  drawCharPreview();
+  drawCharPreview(); TINV.mark();
   renderCrafting();
   updateHeldEl();
 }
@@ -594,14 +591,14 @@ function clickSlot(k, btn, shift) {
 }
 function quickMove(k, ref, s) {
   const p = G.player; if (G.is3D && GUI3.quick(k, ref, s)) return;
-  if (k === 'armor') { const left = addToSlots(p.inv, s.id, s.n, INV_ORDER); if (!left) p.armor = null; return; }
-  if (ref.chest) { const left = addToSlots(p.inv, s.id, s.n, INV_ORDER); if (left) s.n = left; else ref.set(null); if (s.id === I.EYE && !left) onPickup(s.id); return; }
+  if (k === 'armor') { const left = stow(p.inv, s, INV_ORDER); if (!left) p.armor = null; return; }
+  if (ref.chest) { const left = stow(p.inv, s, INV_ORDER); if (left) s.n = left; else ref.set(null); if (s.id === I.EYE && !left) onPickup(s.id); return; }
   if (!G.is3D && ITEM[s.id].kind === 'armor' && !p.armor) { p.armor = s; ref.set(null); sfx('equip'); return; }
   const ch = chestKey && G.world.chests.get(chestKey);
   let order;
-  if (ch) { const left = addToSlots(ch, s.id, s.n); if (left) s.n = left; else ref.set(null); return; }
+  if (ch) { const left = stow(ch, s); if (left) s.n = left; else ref.set(null); return; }
   order = ref.idx < 9 ? INV_ORDER.slice(9) : INV_ORDER.slice(0, 9);
-  ref.set(null); const left = addToSlots(p.inv, s.id, s.n, order); if (left) { s.n = left; ref.set(s); }
+  ref.set(null); const left = stow(p.inv, s, order); if (left) { s.n = left; ref.set(s); }
 }
 function updateHeldEl() { // the stack on the pointer
   if (cursorSlot) { elHeld.style.display = 'block'; elHeld.querySelector('img').src = iconURL(cursorSlot.id); elHeld.querySelector('.n').textContent = cursorSlot.n > 1 ? cursorSlot.n : ''; elHeld.style.left = mouse.x + 'px'; elHeld.style.top = mouse.y + 'px'; }

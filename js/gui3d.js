@@ -44,7 +44,7 @@ function hud(dt) {
   const low = p.alive && !G.creative && p.hp <= 6 ? .2 + Math.sin(skyClock * 5) * .1 : 0, vig = Math.max(G.hurtFlash, low); if (vig > 0) { const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .38, W / 2, H / 2, Math.max(W, H) * .72); g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(190,0,0,${Math.min(.55, vig)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
   if (hideHud || STATE === 'paused') return; const free = p.alive && !invOpen && STATE === 'playing';
   marker(c, K, W, H, dt); tracker(c, K, dt); if (TOUCH && trackY !== trackWas) { trackWas = trackY; subsEl.style.top = `calc(${Math.round(trackY / K)}*var(--k) + ${4 * k}px)`; }
-  if (free) cross(c, K, W, H, p);
+  if (free) { cross(c, K, W, H, p); names(c, K, W, H); }
   // hotbar
   c.fillStyle = 'rgba(16,16,20,.62)'; c.fillRect(X + b, Y + b, 180 * b, 20 * b); c.fillStyle = '#101013'; c.fillRect(X + b, Y, 180 * b, b); c.fillRect(X + b, Y + 21 * b, 180 * b, b); c.fillRect(X, Y + b, b, 20 * b); c.fillRect(X + 181 * b, Y + b, b, 20 * b);
   for (let i = 0; i < 9; i++) { const x = X + (1 + i * 20) * b; c.fillStyle = '#8f9196'; c.fillRect(x, Y + b, 20 * b, b); c.fillRect(x, Y + b, b, 20 * b); c.fillStyle = '#55575c'; c.fillRect(x, Y + 20 * b, 20 * b, b); c.fillRect(x + 19 * b, Y + b, b, 20 * b); }
@@ -69,10 +69,12 @@ function hud(dt) {
   if (info) { const q = p, a = GAME3D.aim, L0 = [`${fps} fps  ·  ${['Fast', 'Fancy', 'Shaders'][GAME3D.tier]} graphics at ${Math.round(GAME3D.scale * 100)}%`, `X ${q.x.toFixed(1)}  Y ${q.y.toFixed(1)}  Z ${q.z.toFixed(1)}`, `${GAME3D.placeName()}  ·  Day ${G.dayCount}`, `${GAME3D.chunks} chunks  ·  ${G.mobs.length} creatures`, `Seed ${G.seed}`, a ? `Looking at ${BLOCK[a.id].n}  ${a.x} ${a.y} ${a.z}` : '']; L0.forEach((l, i) => { if (!l) return; c.font = `${8 * K}px ChasePixel`; const w = c.measureText(l).width; c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(4 * K, trackY + (4 + i * 11) * K, w + 4 * K, 11 * K); text(c, l, 6 * K, trackY + (6 + i * 11) * K, K, '#e8e8e8'); }); }
 }
 function cross(c, K, W, H, p) {
-  const x = Math.round(W / 2), y = Math.round(H / 2), hot = GAME3D.aimMob(), q = Math.max(1, Math.round(K * .75)), r = 4 * q; c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x - r - q, y - q, 2 * r + 3 * q, 3 * q); c.fillRect(x - q, y - r - q, 3 * q, 2 * r + 3 * q); c.fillStyle = hot ? '#ffb0a2' : '#ffffff'; c.fillRect(x - r, y, 2 * r + q, q); c.fillRect(x, y - r, q, 2 * r + q);
+  const x = Math.round(W / 2), y = Math.round(H / 2), hot = GAME3D.aimMob(), q = Math.max(1, Math.round(K * .75)), r = 4 * q; if (!GAME3D.tapping) { c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x - r - q, y - q, 2 * r + 3 * q, 3 * q); c.fillRect(x - q, y - r - q, 3 * q, 2 * r + 3 * q); c.fillStyle = hot ? '#ffb0a2' : '#ffffff'; c.fillRect(x - r, y, 2 * r + q, q); c.fillRect(x, y - r, q, 2 * r + q); }
   if (p.bow > 0) { c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(x - 9 * q, y + 8 * q, 19 * q, 4 * q); c.fillStyle = p.bow >= 1 ? '#ffd75a' : '#ffffff'; c.fillRect(x - 8 * q, y + 9 * q, Math.round(17 * p.bow) * q, 2 * q); }
   if (hot && hot.hp < hot.d.hp) { const s = GAME3D.project(hot.x, hot.y + hot.h + .4, hot.z); if (s) { const w = 26 * K, X = Math.round(s[0] * W - w / 2), Y = Math.round(s[1] * H); c.fillStyle = '#101013'; c.fillRect(X - K, Y - K, w + 2 * K, 5 * K); c.fillStyle = '#4a1512'; c.fillRect(X, Y, w, 3 * K); c.fillStyle = '#e0362c'; c.fillRect(X, Y, Math.round(w * clamp(hot.hp / hot.d.hp, 0, 1)), 3 * K); } }
 }
+// name tags of other players
+function names(c, K, W, H) { for (const o of PLAYERS3.list) { if (!o.seen || !o.alive) continue; const p = G.player, D = Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z), s = D < 48 && GAME3D.project(o.x, o.y + (o.sneak ? 1.95 : 2.2), o.z); if (!s || !GAME3D.inSight(o.x, o.y + 1.5, o.z)) continue; const q = Math.max(1, Math.round(K * clamp(9 / D, .5, 1))); c.font = `${8 * q}px ChasePixel`; const w = c.measureText(o.name).width, X = Math.round(s[0] * W), Y = Math.round(s[1] * H) - 12 * q; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(X - w / 2 - 2 * q, Y - q, w + 4 * q, 11 * q); text(c, o.name, X, Y, q, o.sneak ? '#b9bcc4' : '#ffffff', 'center'); } }
 const wrapPi = a => a - Math.round(a / TAU) * TAU;
 function strip(c, X, Y, b, p) {
   c.fillStyle = '#101013'; c.fillRect(X, Y, 182 * b, 5 * b); c.fillStyle = 'rgba(70,74,84,.85)'; c.fillRect(X + b, Y + b, 180 * b, 3 * b); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(X + b, Y + b, 180 * b, b); c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(X + 91 * b - (b >> 1), Y, b, 5 * b);
@@ -117,20 +119,20 @@ function ref(key) {
 }
 // shift click: send a stack to the most useful place. true when handled here
 function quick(key, r, s) {
-  const p = G.player, put = (arr, order) => { const left = addToSlots(arr, s.id, s.n, order); if (s.d !== undefined && !left) for (const q of arr) if (q && q.id === s.id && q.d === ITEM[s.id].dur) { q.d = s.d; break; } if (left) s.n = left; else r.set(null); return !left; };
+  const p = G.player, put = (arr, order) => { const left = stow(arr, s, order); if (left) s.n = left; else r.set(null); return !left; };
   if (key[0] !== 'i') { if (key[0] === 'c') return false; put(p.inv, INV_ORDER); return true; }
   if (ITEM[s.id].kind === 'armor' && !p.arm[ITEM[s.id].slot]) { p.arm[ITEM[s.id].slot] = s; r.set(null); sfx('equip'); return true; }
   const f = furnace(); if (f) { for (const n of BLOCKS3.SMELT[s.id] ? ['in', 'fuel'] : ['fuel']) { if (n === 'fuel' && !BLOCKS3.fuel(s.id)) continue; const o = f[n]; if (!o) { f[n] = s; r.set(null); return true; } if (o.id === s.id && o.n < maxStack(s.id)) { const k = Math.min(maxStack(s.id) - o.n, s.n); o.n += k; s.n -= k; if (s.n <= 0) r.set(null); return true; } } } return false;
 }
 const result = () => BLOCKS3.match(grid);
-function takeResult(many) {
+function takeResult(many, bag = many) {
   let r = result(), n = 0; if (!r) return; const id = r.out[0];
   while (r && r.out[0] === id && n < (many ? 64 : 1)) {
-    if (many) { if (!canFit(G.player, id)) break; const left = addToSlots(G.player.inv, id, r.out[1], INV_ORDER); if (left) GAME3D.throwItem(newSlot(id, left)); } else { if (cursorSlot && (cursorSlot.id !== id || ITEM[id].dur || cursorSlot.n + r.out[1] > maxStack(id))) break; if (cursorSlot) cursorSlot.n += r.out[1]; else cursorSlot = newSlot(id, r.out[1]); }
+    if (bag) { if (!canFit(G.player, id)) { if (!n) { toast('Your inventory is full', '#fca5a5', 2.5); sfx('no'); } break; } const left = addToSlots(G.player.inv, id, r.out[1], INV_ORDER); if (left) GAME3D.throwItem(newSlot(id, left)); } else { if (cursorSlot && (cursorSlot.id !== id || ITEM[id].dur || cursorSlot.n + r.out[1] > maxStack(id))) break; if (cursorSlot) cursorSlot.n += r.out[1]; else cursorSlot = newSlot(id, r.out[1]); }
     for (let i = 0; i < 9; i++) if (grid[i] && --grid[i].n <= 0) grid[i] = null; n++; G.stats.crafted++; GOALS3.on('craft', { id, n: r.out[1] }); r = result();
   } if (n) { sfx('craft'); render(); }
 }
-function emptyGrid() { for (let i = 0; i < 9; i++) if (grid[i]) { const s = grid[i], left = addToSlots(G.player.inv, s.id, s.n, INV_ORDER); if (left) GAME3D.throwItem(Object.assign({}, s, { n: left })); grid[i] = null; } }
+function emptyGrid() { for (let i = 0; i < 9; i++) if (grid[i]) { const s = grid[i], left = stow(G.player.inv, s, INV_ORDER); if (left) GAME3D.throwItem(Object.assign({}, s, { n: left })); grid[i] = null; } }
 const slim = () => document.body.classList.contains('slim');
 // recipe book: lay the ingredients out for you
 function lay(r, many) {
@@ -149,7 +151,7 @@ function render() {
     else { const L0 = all().filter(i => ctab === 'find' ? i.n.toLowerCase().includes(find.toLowerCase()) : ctabOf(i) === ctab); body = (ctab === 'find' ? `<input class="srch" id="cFind" placeholder="Search" aria-label="Search items" value="${find.replace(/["&<]/g, '')}">` : `<span class="t" style="${at(8, 6)}">${CTABS[ctab][1]}</span>`) + `<div class="scroll" id="cGrid" style="${at(8, 17, 178, 90)}">${L0.map(i => `<div class="s3 st" data-k="g${i.id}">${inner({ id: i.id, n: 1 })}</div>`).join('')}</div>`; }
     let hot = ''; for (let i = 0; i < 9; i++) hot += slot(p.inv[i], 'i' + i, 8 + i * 18, 111, i === p.sel ? 'cur' : ''); h = `<div class="cre"><div class="ctabs">${tabs}</div>${pan(195, 136, body + hot)}</div>`;
   } else h = (book.on ? bookHTML() : '') + pan(176, 166, `${[0, 1, 2, 3].map(i => slot(p.arm[i], 'a' + i, 7, 7 + i * 18, '', ghostArm(i))).join('')}<div class="dollbox" style="${at(27, 8, 49, 70)}"><canvas id="charCv3"></canvas></div><span class="t" style="${at(97, 6)}">Crafting</span>${gridHTML(97, 17, 2)}${arrow(135, 28)}${resHTML(155, 26, 1)}${bookBtn(104, 60)}${shards()}${bag(83)}`, 'main');
-  const keep = $('cGrid') ? $('cGrid').scrollTop : 0, same = view === v + ctab; view = v + ctab; wrapEl.className = 'iwrap ' + v + (book.on && (v === 'inv' || v === 'table') ? ' hasbook' : ''); wrapEl.innerHTML = h; if (same && $('cGrid')) $('cGrid').scrollTop = keep; if (hover) { const k0 = hover.dataset && hover.dataset.k; hover = k0 ? wrapEl.querySelector(`[data-k="${k0}"]`) : null; } tick(); held(); tip(hover);
+  const keep = $('cGrid') ? $('cGrid').scrollTop : 0, same = view === v + ctab; view = v + ctab; wrapEl.className = 'iwrap ' + v + (book.on && (v === 'inv' || v === 'table') ? ' hasbook' : ''); wrapEl.innerHTML = h; if (same && $('cGrid')) $('cGrid').scrollTop = keep; if (hover) { const k0 = hover.dataset && hover.dataset.k; hover = k0 ? wrapEl.querySelector(`[data-k="${k0}"]`) : null; } tick(); held(); tip(hover); TINV.mark();
 }
 const shards = () => { if (G.creative) return ''; const n = Math.min(3, countItem(G.player.inv, I.SHARD) + G.shards); return `<div class="shs" data-tip2="Star Shards: ${n} of 3" style="${at(130, 62)}">${[0, 1, 2].map(i => `<img class="${i < n ? '' : 'no'}" src="${iconURL(I.SHARD)}" alt="">`).join('')}</div>`; };
 const gridHTML = (x, y, n) => { const g = book.ghost && !(book.ghost.big && !big()) ? BLOCKS3.layoutOf(book.ghost) : null; let h = ''; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const i = b * 3 + a, o = g && g[i]; h += slot(grid[i], 'x' + i, x + a * 18, y + b * 18, o && !grid[i] ? 'want' : '', o ? `<img src="${iconURL(o[0])}" alt="">` : ''); } return h; };
@@ -163,8 +165,9 @@ function bookHTML() {
 // moving parts of an open furnace; called every frame
 function tick() { const f = furnace(); if (!f || !invOpen || !$('fArr')) return; if (f.dirty) { f.dirty = false; render(); return; } $('fArr').style.width = f.cook / BLOCKS3.COOK * 100 + '%'; $('fFire').style.height = (f.burn > 0 ? Math.max(12, f.burn / f.max * 100) : 0) + '%'; }
 function held() { if (cursorSlot) { elHeld.style.display = 'block'; elHeld.querySelector('img').src = iconURL(cursorSlot.id); elHeld.querySelector('.n').textContent = cursorSlot.n > 1 ? cursorSlot.n : ''; elHeld.style.left = mouse.x + 'px'; elHeld.style.top = mouse.y + 'px'; } else elHeld.style.display = 'none'; }
+let peeking = false; // a finger resting on a recipe
 function tip(e) {
-  if (!e || cursorSlot || !e.isConnected) { elTip.style.display = 'none'; return; } let t = '', d = ''; const about = id => `<span>${BLOCKS3.desc(id)}</span>`;
+  if (!e || cursorSlot || !e.isConnected || (TOUCH && !peeking)) { elTip.style.display = 'none'; return; } let t = '', d = ''; const about = id => `<span>${BLOCKS3.desc(id)}</span>`;
   if (e.dataset.tip2) t = e.dataset.tip2; else if (e.dataset.res) { const r = result(); if (r) { t = ITEM[r.out[0]].n; d = about(r.out[0]); } }
   else if (e.dataset.r !== undefined) { const r = BLOCKS3.RC[e.dataset.r], need = new Map(); for (const c of BLOCKS3.layoutOf(r)) if (c) { const k0 = c.join(); need.set(k0, { c, n: (need.get(k0) || { n: 0 }).n + 1 }); } t = ITEM[r.out[0]].n + (r.out[1] > 1 ? ` x${r.out[1]}` : ''); for (const { c, n } of need.values()) { const have = c.reduce((q, id) => q + countItem(G.player.inv, id), 0), nm = c.length > 1 ? c === BLOCKS3.PLANKS || c.includes(T.PLANKS) ? 'any planks' : c.includes(T.LOG) ? 'any log' : 'any wool' : ITEM[c[0]].n; d += `<span class="${have >= n ? 'y' : 'n'}">${n} ${nm}</span>`; } if (r.big && !big()) d += '<span class="n">Needs a crafting table</span>'; }
   else if (e.dataset.k && e.dataset.k !== 'bin') { const s = (ref(e.dataset.k) || slotRef(e.dataset.k)).get(); if (s) { t = ITEM[s.id].n; d = about(s.id) + (s.d !== undefined && s.d < ITEM[s.id].dur ? `<span>${s.d} of ${ITEM[s.id].dur} uses left</span>` : '') + (mode.kind === 'furnace' && BLOCKS3.SMELT[s.id] ? `<span class="y">Cooks into ${ITEM[BLOCKS3.SMELT[s.id]].n}</span>` : '') + (mode.kind === 'furnace' && BLOCKS3.fuel(s.id) ? `<span class="y">Fuel for ${Math.round(BLOCKS3.fuel(s.id) / BLOCKS3.COOK * 10) / 10} items</span>` : ''); } else if (e.dataset.k === 'f0') t = 'Put food or ore here'; else if (e.dataset.k === 'f1') t = 'Put fuel here: coal or wood'; }
@@ -224,5 +227,5 @@ function drawLogo() {
     for (const [a, b] of P) { const has = (i, j) => on.has(i + ',' + j); let t = px(side, a, b), top = 0; while (top < 4 && has(a, b - top - 1)) top++; if (side === 'dirt' && top < 2 + ((a * 7 + 3) % 3 ? 0 : 1)) t = px('gtop1', a, b).map(v => Math.min(255, v * 1.12)); const f = !has(a, b - 1) ? 1.22 : !has(a - 1, b) ? 1.12 : !has(a + 1, b) || !has(a, b + 1) ? .74 : side === 'dirt' ? 1.12 : 1.05; x.fillStyle = `rgb(${t.map(v => Math.min(255, v * f) | 0)})`; x.fillRect(a, b, 1, 1); } };
   word(W1, Math.round((wide - w1) / 2), 2, sm, 'stone', 3); word(W2, 5, 5 * sm + 10, B, 'dirt', 5); const z = Math.max(1, Math.min(innerWidth * .92 / wide, innerHeight * .34 / H, k * 1.6)); c.style.width = wide * z + 'px'; c.style.height = H * z + 'px'; c.parentElement.style.setProperty('--z', z + 'px');
 }
-return { pics, hud, layout, hit, open, close, render, tick, ref, quick, use, key, skins, drawLogo, held, get k() { return k; }, toggleInfo() { info = !info; }, toggleHud() { hideHud = !hideHud; }, reset() { stacks.fill(null); pops.fill(0); selX = null; goalWas = ''; hpWas = 20; }, book };
+return { pics, takeResult, pick(i) { lay(BLOCKS3.RC[i], false); }, page(d) { book.page += d; sfx('click'); render(); }, peek(el, x, y) { peeking = !!el; if (el) { mouse.x = x; mouse.y = y - 60; } tip(el); }, loose: () => [cursorSlot, ...grid].filter(Boolean), cell(i) { const B = bar(); return { x: B.x + (3 + i * 20) * B.b, y: B.y + 4 * B.b, s: 16 * B.b }; }, hud, layout, hit, open, close, render, tick, ref, quick, use, key, skins, drawLogo, held, get k() { return k; }, toggleInfo() { info = !info; }, toggleHud() { hideHud = !hideHud; }, reset() { stacks.fill(null); pops.fill(0); selX = null; goalWas = ''; hpWas = 20; }, book };
 })();

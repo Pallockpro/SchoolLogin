@@ -148,10 +148,17 @@ body.mode3d.playing #chat{display:flex}
 #chat.open:has(#chatSug:not([hidden])) #chatLog{visibility:hidden}
 #subs{position:fixed;left:50%;bottom:calc(66*var(--k));transform:translateX(-50%);z-index:9;width:max-content;max-width:min(94vw,calc(290*var(--k)));background:rgba(0,0,0,.66);padding:calc(3*var(--k)) calc(6*var(--k));text-align:center;line-height:1.4;opacity:0;pointer-events:none;transition:opacity .2s}#subs.show{opacity:1}#subs b{font-weight:400;color:#7fe9ff;margin-right:calc(5*var(--k))}
 body:has(#inv3.show) #subs{bottom:auto;top:calc(4*var(--k))!important;background:rgba(0,0,0,.9)}
-#tChat{right:calc(134px + env(safe-area-inset-right));bottom:120px;width:44px;height:44px;border-radius:14px}body:not(.mode3d) #tChat{display:none}
+/* 3D: camera, chat and pause sit in the top corner, out of the way of your thumbs */
+body:not(.mode3d) #tChat{display:none}body.mode3d :is(#tPause,#tChat,#tView){display:flex;bottom:auto;top:calc(8px + env(safe-area-inset-top));width:42px;height:42px;border-radius:10px}body.mode3d #tPause{right:calc(8px + env(safe-area-inset-right))}body.mode3d #tChat{right:calc(55px + env(safe-area-inset-right))}body.mode3d #tView{right:calc(102px + env(safe-area-inset-right))}body.mode3d :is(#tPause,#tChat,#tView)::before{inset:-3px}
+body.touch #pops{top:calc(56px + env(safe-area-inset-top))}
+@media (orientation:landscape){body.touch #pops{top:calc(6px + env(safe-area-inset-top));right:calc(152px + env(safe-area-inset-right))}}
+/* touch inventory: chosen slot and the amount buttons */
+#inv3{flex-direction:column;gap:calc(3*var(--k))}.s3.pick{box-shadow:inset 0 0 0 calc(1.5*var(--k)) #fff,0 0 0 calc(1.5*var(--k)) #3d9b3a;z-index:2;background:#a9c7a0}
+body.mode3d #inv3 .tbar{gap:calc(2*var(--k));width:calc(176*var(--k));height:calc(22*var(--k));flex:none}#inv3 .tbar button{height:100%;min-width:calc(30*var(--k));padding:0 calc(4*var(--k));border:0;border-radius:0;font:var(--fs)/1 var(--px);color:#3a3a3a;background:#c6c6c6;box-shadow:inset var(--k) var(--k) 0 #fff,inset calc(-1*var(--k)) calc(-1*var(--k)) 0 #565656,0 0 0 var(--k) #000}#inv3 .tbar button[aria-pressed=true]{background:#5b9c46;color:#fff;text-shadow:var(--k) var(--k) 0 #2c5220;box-shadow:inset var(--k) var(--k) 0 #2c5220,inset calc(-1*var(--k)) calc(-1*var(--k)) 0 #a4dc90,0 0 0 var(--k) #000}
+#inv3 .tbar span{flex:1;min-width:0;color:#fff;text-shadow:var(--k) var(--k) 0 #222;line-height:1.2;margin-left:calc(3*var(--k));max-height:calc(20*var(--k));overflow:hidden}
+body.slim .iwrap.hasbook+.tbar{display:none!important}body.touch .x::after{content:"";position:absolute;inset:-9px}body.touch #inv3 .scroll{touch-action:pan-y}
 body.touch #chat{bottom:auto;top:calc(60*var(--k))}body.touch #chat.open{top:calc(4*var(--k));bottom:auto}body.touch #chatSug{bottom:auto;top:100%}body.touch #subs{bottom:auto;top:calc(48*var(--k))}
 body.mode3d .tbtn{border-radius:0;border:0;background:rgba(40,42,48,.55);box-shadow:inset 0 0 0 2px rgba(0,0,0,.7),inset 4px 4px 0 rgba(255,255,255,.2)}
-@media (max-width:640px){#tChat{bottom:278px}}
 
 /* ---------- small screens ---------- */
 @media (max-width:760px){.wcols.two2,.howGrid{grid-template-columns:minmax(0,1fr)}.wcols.two2{padding-inline:max(calc(8*var(--k)),calc(50vw - 110*var(--k)))}#myWorlds{order:-1}.opts{grid-template-columns:minmax(0,calc(200*var(--k)))}}

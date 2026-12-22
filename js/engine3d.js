@@ -83,9 +83,9 @@ function newTarget(w, h, depth, int = gl.RGBA16F) {
   o.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null); return o;
 }
 function freeOne(o) { if (!o) return; gl.deleteFramebuffer(o.f); if (o.t) gl.deleteTexture(o.t); if (o.d) gl.deleteTexture(o.d); }
-function freeTargets(keepShadow) { for (const k in RT) { if (keepShadow && k === 'shadow') continue; if (Array.isArray(RT[k])) RT[k].forEach(freeOne); else if (RT[k] && RT[k].f) freeOne(RT[k]); delete RT[k]; } }
+function freeTargets(keepShadow) { for (const k in RT) { if (keepShadow && (k === 'shadow' || k === 'still')) continue; if (Array.isArray(RT[k])) RT[k].forEach(freeOne); else if (RT[k] && RT[k].f) freeOne(RT[k]); delete RT[k]; } }
 function needTargets(w, h) {
-  if (!RT.shadow) RT.shadow = newTarget(SHN(), SHN(), 'shadow', 0); if (RT.main && RT.main.w === w && RT.main.h === h) return true;
+  if (!RT.shadow) { RT.shadow = newTarget(SHN(), SHN(), 'shadow', 0); RT.still = newTarget(SHN(), SHN(), 'shadow', 0); shAt = null; } if (RT.main && RT.main.w === w && RT.main.h === h) return true;
   freeTargets(true); RT.main = newTarget(w, h, true); RT.copy = newTarget(w, h, true); RT.ldr = newTarget(w, h, false, gl.RGBA8); if (Q > 1) RT.beams = newTarget(Math.max(1, w >> 1), Math.max(1, h >> 1)); RT.bloom = [];
   for (let i = 0, a = w >> 1, b = h >> 1; i < (Q > 1 ? 6 : 5) && a > 4 && b > 4; i++, a >>= 1, b >>= 1) RT.bloom.push(newTarget(a, b)); return RT.main.ok && RT.copy.ok && RT.shadow.ok;
 }
@@ -311,9 +311,10 @@ function lightChunk(c) {
   }
   c.lit = true; spread(qs, 1); spread(qb, 0);
 }
+let mineNow = false;   // true while this player's own hands are at work
 function setB(x, y, z, id) {
   if (y < 0 || y >= H) return; const c = chunkAt(x, z); if (!c) return; const i = y * 256 + (z & 15) * 16 + (x & 15), old = c.b[i]; if (old === id) return;
-  c.b[i] = id; const k = ck(c.cx, c.cz); let e = W.edits.get(k); if (!e) W.edits.set(k, e = new Map()); e.set(i, id);
+  if (mineNow && PLAYERS3.on) PLAYERS3.tell({ t: 'set', x, y, z, id }); c.b[i] = id; const k = ck(c.cx, c.cz); let e = W.edits.get(k); if (!e) W.edits.set(k, e = new Map()); e.set(i, id);
   markD(c, x, z);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const n = chunkAt(x + a, z + b); if (n) n.urgent = true; }
   if (O3[old] !== O3[id] || attOf(old) !== attOf(id)) lightCell(x, y, z, 1);
@@ -628,14 +629,14 @@ function updateP(dt) {
   const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; } const jump = K('Space'); p.sneak = !!(K('KeyC') && !p.fly);
   run = run && mz > 0 && (p.food > 6 || G.creative) && !p.sneak; p.run = run && l > .1;
   const dry = !p.wet, wet = p.wet = inBlock(p, i => i === T.WATER); if (wet && dry && p.vy < -5 && !p.boat) { sfx('splash'); for (let i = 0; i < 22; i++) { const a = Math.random() * TAU, v = 1 + Math.random() * 2; part3(p.x + Math.cos(a) * .4, p.y + .5, p.z + Math.sin(a) * .4, Math.cos(a) * v, 2 + Math.random() * 3, Math.sin(a) * v, .7, .07, '#dff1ff', 12); } }
-  const lad = !p.fly && inBlock(p, i => i === T.LADDER);
+  const lad = p.lad = !p.fly && inBlock(p, i => i === T.LADDER);
   let sp = p.fly ? (run ? 19 : 10) : run ? 6.1 : p.sneak ? 1.6 : 4.4; if (wet && !p.fly) sp *= .55; if (p.bow > 0 || p.eat > 0) sp *= .4;
   const s = Math.sin(p.yaw), c = Math.cos(p.yaw), tx = (mx * c - mz * s) * sp, tz = (-mx * s - mz * c) * sp, k = 1 - Math.exp(-dt * (p.fly ? 7 : p.onGround ? 14 : wet ? 6 : 3.2)); p.vx += (tx - p.vx) * k; p.vz += (tz - p.vz) * k;
   if (p.fly) { const v = ((jump ? 1 : 0) - (K('KeyC') ? 1 : 0)) * 9; p.vy += (v - p.vy) * (1 - Math.exp(-dt * 9)); }
   else if (lad) { p.vy = jump || (p.wall && mz > 0) || (mz > 0 && p.pitch > .5) ? 3.2 : p.sneak ? 0 : -2.4; }
   else if (wet) { p.vy -= 9 * dt; if (jump) p.vy += 24 * dt; p.vy = clamp(p.vy, -4, 3.4); if (jump && p.wall) p.vy = 6; }
   else { if ((jump || (TOUCH && p.wall && l > .4)) && p.onGround) { p.vy = 8.5; } p.vy = Math.max(-50, p.vy - 27 * dt); }
-  if (p.boat) { row(p, p.boat, dt, mx, mz, K); target(); if (ctl) act(dt); return; }
+  if (p.boat) { row(p, p.boat, dt, mx, mz, K); target(); if (ctl) { mineNow = true; act(dt); mineNow = false; } return; }
   const was = p.onGround; move3(p, dt); if (p.fly && p.onGround) p.fly = false;
   p.anim += Math.hypot(p.vx, p.vz) * dt * 2.7;
   if (p.onGround && l > .1) { p.bob += Math.hypot(p.vx, p.vz) * dt; p.step += Math.hypot(p.vx, p.vz) * dt; if (p.step > (p.sneak ? 9 : 1.75)) { p.step = 0; const g = get(F(p.x), F(p.y - .2), F(p.z)) || T.DIRT; sfx('step', matOf(g)); if (p.run) for (let i = 0; i < 2; i++) part3(p.x + (Math.random() - .5) * .4, p.y + .05, p.z + (Math.random() - .5) * .4, -p.vx * .12, 1 + Math.random(), -p.vz * .12, .35, .07, '#ffffff', 12, bitOf(g, 0)); } }
@@ -649,14 +650,22 @@ function updateP(dt) {
     if (p.food >= 14 && p.hp < 20) { p.regenT += dt; if (p.regenT > 2.2) { p.regenT = 0; p.hp++; p.food -= .4; } }
     if (p.food <= 0) { p.starveT += dt; if (p.starveT > 4) { p.starveT = 0; if (p.hp > 2) { p.invul = 0; hurt3(1, 'starvation'); } } }
   } else { p.hp = 20; p.food = 20; }
-  target(); if (ctl) act(dt); else { p.mine.p = 0; p.bow = 0; p.eat = 0; }
+  target(); if (ctl) { mineNow = true; act(dt); mineNow = false; } else { p.mine.p = 0; p.bow = 0; p.eat = 0; }
 }
+// On touch screens you act where your finger is, not in the middle of the screen (the bow still uses the crosshair).
+let spot = null, aimD = [0, 0, -1];
+const tapping = () => TOUCH && OPT.tap !== 0 && !(G.player.held && ITEM[G.player.held.id].kind === 'bow');
+const aimAt = (x, y) => { spot = x === null ? null : [x / innerWidth, y / innerHeight]; };
 function target() {
-  const p = G.player, d = dirOf(p.yaw, p.pitch), ox = p.x, oy = eye(p), oz = p.z; aim = ray(ox, oy, oz, d[0], d[1], d[2], G.creative ? 6.5 : 5);
-  aimM = null; let best = aim ? Math.min(aim.t, 3.8) : 3.8;
-  for (const m of G.mobs) { if (m.dead || m.dying) continue; const g = .1, b = [m.x - m.r - g, m.y, m.z - m.r - g, m.x + m.r + g, m.y + m.h + g, m.z + m.r + g]; let t0 = 0, t1 = best; const o = [ox, oy, oz]; for (let i = 0; i < 3; i++) { let a = (b[i] - o[i]) / d[i], c = (b[i + 3] - o[i]) / d[i]; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); } if (t0 <= t1) { best = t0; aimM = m; } }
-  aimB = null; for (const m of G.boats) { if (m === p.boat) continue; const h = boxHit(ox - (m.x - .75), oy - m.y, oz - (m.z - .75), d[0], d[1], d[2], [0, 0, 0, 24, 9, 24]); if (h && h.t < best) { best = h.t; aimB = m; aimM = null; } } if (aimB) aim = null;
+  const p = G.player, reach = G.creative ? 6.5 : 5, tap = tapping(); let d = dirOf(p.yaw, p.pitch), ox = p.x, oy = eye(p), oz = p.z, extra = 0; aim = aimM = aimB = null; aimD = d; if (tap && !spot) return;
+  if (tap && viewNow) { const v = viewNow, a = (spot[0] * 2 - 1) * v.t * v.a, b = (1 - spot[1] * 2) * v.t; d = aimD = norm3([0, 1, 2].map(i => v.d[i] + v.R[i] * a + v.U[i] * b)); if (third) { extra = Math.hypot(v.x - ox, v.y - oy, v.z - oz); ox = v.x; oy = v.y; oz = v.z; } }
+  const o = [ox, oy, oz], far = t => Math.hypot(ox + d[0] * t - p.x, oy + d[1] * t - eye(p), oz + d[2] * t - p.z); aim = ray(ox, oy, oz, d[0], d[1], d[2], reach + extra);
+  let best = aim ? Math.min(aim.t, 3.8 + extra) : 3.8 + extra; const g = tap ? .24 : .1;   // fingers are less exact than a mouse
+  const body = m => { const b = [m.x - m.r - g, m.y - (tap ? .1 : 0), m.z - m.r - g, m.x + m.r + g, m.y + m.h + g, m.z + m.r + g]; let t0 = 0, t1 = best; for (let i = 0; i < 3; i++) { let a = (b[i] - o[i]) / d[i], c = (b[i + 3] - o[i]) / d[i]; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); } if (t0 <= t1 && (!extra || far(t0) <= 3.8)) { best = t0; aimM = m; } };
+  for (const m of G.mobs) if (!m.dead && !m.dying) body(m); for (const q of PLAYERS3.list) if (q.seen && q.alive) body(q);
+  for (const m of G.boats) { if (m === p.boat) continue; const h = boxHit(ox - (m.x - .75), oy - m.y, oz - (m.z - .75), d[0], d[1], d[2], [0, 0, 0, 24, 9, 24]); if (h && h.t < best) { best = h.t; aimB = m; aimM = null; } } if (aimB || (extra && aim && far(aim.t) > reach)) aim = null;
 }
+const pick = (x, y) => { aimAt(x, y); target(); };   // look at once what is under a finger
 // start a hand movement: mine, hit, place or use
 const hand3 = k => { const p = G.player; p.actK = k; p.actN++; if (k !== 'mine' || p.swing < .15) p.swing = 1; };
 const matOf = id => { const b = BLOCK[id]; return id === T.GRAVEL ? 'gravel' : id === T.SAND ? 'sand' : [T.SNOW, T.SNOWGRASS].includes(id) ? 'snow' : [T.GLASS, T.PANE, T.ICE, T.LAMP].includes(id) ? 'glass' : [T.IRONB, T.GOLDB, T.DIAB, T.LANTERN].includes(id) ? 'metal' : b.tool === 'pick' || id === T.BEDROCK || id === T.BEACON ? 'stone' : b.tool === 'axe' ? 'wood' : BLOCKS3.WOOLS.includes(id) || id === T.BEDROLL ? 'cloth' : b.shape === 'leaf' ? 'leaf' : CROSS.has(id) || id === T.GRASS || id === T.HAY ? 'grass' : id === T.WATER ? 'water' : 'dirt'; };
@@ -665,7 +674,7 @@ function act(dt) {
   const p = G.player, held = p.held, it = held ? ITEM[held.id] : null, tool = it && it.kind === 'tool';
   if (mouse.l) {
     if (aimB) { p.mine.p = 0; if (mouse.lP && p.atkCD <= 0) { p.atkCD = .3; hand3('hit'); aimB.hp -= G.creative ? 9 : 1; aimB.rock = .5; sfx('dig', 'wood'); if (aimB.hp <= 0) { aimB.dead = true; if (!G.creative) drop(aimB.x, aimB.y + .3, aimB.z, newSlot(I.BOAT, 1)); sfx('break', 'wood'); } } }
-    else if (aimM && !aimM.d.home) { p.mine.p = 0; if (p.atkCD <= 0 && (mouse.lP || TOUCH)) { let dmg = weaponDamage(held); if (!p.onGround && p.vy < 0 && !p.fly) { dmg = Math.round(dmg * 1.5); puff(aimM.x, aimM.y + aimM.h * .8, aimM.z, 7, ['#fff6a8', '#ffd24a'], 4); } hurtMob(aimM, dmg, aimM.x - p.x, aimM.z - p.z, p.run ? 10 : 7); p.atkCD = .3; hand3('hit'); if (tool && !G.creative) useDurability(p.sel, it.tool === 'sword' ? 1 : 2); } }
+    else if (aimM && !aimM.d.home) { p.mine.p = 0; if (p.atkCD <= 0 && (mouse.lP || TOUCH)) { let dmg = weaponDamage(held); if (!p.onGround && p.vy < 0 && !p.fly) { dmg = Math.round(dmg * 1.5); puff(aimM.x, aimM.y + aimM.h * .8, aimM.z, 7, ['#fff6a8', '#ffd24a'], 4); } if (aimM.d.player) PLAYERS3.hit(aimM, dmg, aimM.x - p.x, aimM.z - p.z); else hurtMob(aimM, dmg, aimM.x - p.x, aimM.z - p.z, p.run ? 10 : 7); p.atkCD = .3; hand3('hit'); if (tool && !G.creative) useDurability(p.sel, it.tool === 'sword' ? 1 : 2); } }
     else if (aim && !BLOCK[aim.id].unb) {
       const m = p.mine; if (m.x !== aim.x || m.y !== aim.y || m.z !== aim.z) { m.x = aim.x; m.y = aim.y; m.z = aim.z; m.p = 0; m.snd = .13; }
       if (G.creative) { if (mouse.lP || p.placeCD <= 0) { break3(aim.x, aim.y, aim.z); p.placeCD = .24; hand3('hit'); } }
@@ -692,7 +701,7 @@ function act(dt) {
     if (!done && it && it.kind === 'armor') { const o = p.arm[it.slot]; p.arm[it.slot] = held; p.inv[p.sel] = o; sfx('equip'); done = true; }
     if (!done && it && aim && it.kind === 'tool' && aim.n[1] > 0 && !get(aim.x, aim.y + 1, aim.z)) { const to = it.tool === 'hoe' && [T.GRASS, T.DIRT, T.PATH].includes(aim.id) ? T.FARMLAND : it.tool === 'shovel' && [T.GRASS, T.DIRT].includes(aim.id) ? T.PATH : 0; if (to) { setB(aim.x, aim.y, aim.z, to); sfx('dig', 'dirt'); chips(aim, 5); if (!G.creative) useDurability(p.sel, 1); if (to === T.FARMLAND) GOALS3.on('till'); done = true; } }
     if (!done && it && it.kind === 'seeds' && aim && aim.id === T.FARMLAND && !get(aim.x, aim.y + 1, aim.z)) { setB(aim.x, aim.y + 1, aim.z, T.WHEAT0); W.crops.set(pk(aim.x, aim.y + 1, aim.z), 0); useOne(p); sfx('place', 'grass'); done = true; }
-    if (!done && it && it.kind === 'boat') { const d = dirOf(p.yaw, p.pitch); let hit = null; for (let t = .5; t < 5.5 && !hit; t += .1) { const x = p.x + d[0] * t, y = eye(p) + d[1] * t, z = p.z + d[2] * t, id = get(F(x), F(y), F(z)); if (id === T.WATER) hit = [x, F(y) + 1, z]; else if (S3[id]) { hit = [x - d[0] * .3, F(y - d[1] * .3) + .05, z - d[2] * .3]; } } if (hit && !hits(hit[0], hit[1], hit[2], .6, .5)) { G.boats.push(newBoat(hit[0], hit[1], hit[2], p.yaw)); useOne(p); sfx('splash'); done = true; } }
+    if (!done && it && it.kind === 'boat') { const d = aimD; let hit = null; for (let t = .5; t < 5.5 && !hit; t += .1) { const x = p.x + d[0] * t, y = eye(p) + d[1] * t, z = p.z + d[2] * t, id = get(F(x), F(y), F(z)); if (id === T.WATER) hit = [x, F(y) + 1, z]; else if (S3[id]) { hit = [x - d[0] * .3, F(y - d[1] * .3) + .05, z - d[2] * .3]; } } if (hit && !hits(hit[0], hit[1], hit[2], .6, .5)) { G.boats.push(newBoat(hit[0], hit[1], hit[2], p.yaw)); useOne(p); sfx('splash'); done = true; } }
     if (!done && held && held.id === I.SHARD) { toast('Bring Star Shards to the Sky Beacon near your spawn', '#a5f3fc'); done = true; }
     if (done) { p.placeCD = .3; if (!p.eat) hand3('use'); }
   }
@@ -810,7 +819,7 @@ function update3(dt) {
   G.time += dt / DAY3; if (G.time >= 1) { G.time -= 1; G.dayCount++; toast(`Day ${G.dayCount}`, '#ffe9a8'); GOALS3.on('day', G.dayCount); }
   G.daylight = dayCurve3(G.time); const night = G.daylight < .45; if (night && !G.isNight && G.lastNightToast !== G.dayCount) { G.lastNightToast = G.dayCount; if (!G.creative) { toast('Night is falling... stay near the light!', '#a5b4fc', 4.5); sfx('night'); VOICE3.say('night'); } } G.isNight = night;
   for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0); G.shake = Math.max(0, G.shake - dt); G.hurtFlash = Math.max(0, G.hurtFlash - dt);
-  updateP(dt); for (const m of G.mobs) if (!m.dead) updateMob(m, dt); G.mobs = G.mobs.filter(m => !m.dead);
+  updateP(dt); PLAYERS3.tick(dt); for (const m of G.mobs) if (!m.dead) updateMob(m, dt); G.mobs = G.mobs.filter(m => !m.dead);
   for (const d of G.drops) updateDrop(d, dt); G.drops = G.drops.filter(d => !d.dead); updateProj(dt); updateParts(dt); spawn3(dt); if (W.guests.length) moveIn(); flowTick(dt); boats(dt); works(dt); ambient(dt); GOALS3.tick(dt);
   if (G.party > 0) { G.party -= dt; if (Math.random() < dt * 5) { const b = W.beacon, x = b.x + (Math.random() - .5) * 16, y = b.y + 9 + Math.random() * 8, z = b.z + (Math.random() - .5) * 16, c = FWC[Math.random() * FWC.length | 0]; for (let i = 0; i < 34; i++) { const a = Math.random() * TAU, q = Math.random() * 2 - 1, r = Math.sqrt(1 - q * q) * 7; part3(x, y, z, Math.cos(a) * r, q * 7, Math.sin(a) * r, 1.1, .16, c, 5); } sfx('boom'); } }
   mouse.lP = mouse.rP = mouse.rR = false;
@@ -893,31 +902,35 @@ function sbox(M, part, x0, y0, z0, x1, y1, z1, g = 0, tint = WHITE, k = PK) {
   x0 = (x0 - g) * k; y0 = (y0 - g) * k; z0 = (z0 - g) * k; x1 = (x1 + g) * k; y1 = (y1 + g) * k; z1 = (z1 + g) * k; const R = SK[part], cr = lerp(tint[0], 255, ER), cg = lerp(tint[1], 60, ER), cbl = lerp(tint[2], 50, ER);
   for (let f = 0; f < 6; f++) { const c = FC[f], r = R[f]; for (let v = 0; v < 4; v++) { const a = v === 1 || v === 2 ? 1 : 0, b = v > 1 ? 1 : 0, X = c.o[0] + c.U[0] * a + c.V[0] * b ? x1 : x0, Y = c.o[1] + c.U[1] * a + c.V[1] * b ? y1 : y0, Z = c.o[2] + c.U[2] * a + c.V[2] * b ? z1 : z0; evx(M[0] * X + M[1] * Y + M[2] * Z + M[3], M[4] * X + M[5] * Y + M[6] * Z + M[7], M[8] * X + M[9] * Y + M[10] * Z + M[11], (r[0] + .01 + a * (r[2] - .02)) / SKW, (r[1] + .01 + (1 - b) * (r[3] - .02)) / SKH, cr, cg, cbl, 255); } }
 }
-// o: s leg swing, hy/hp head turn, lx/ly where the eyes look
+// One player's body. p is whose (this player or another one), o says how: the doll in the inventory only turns its head and eyes.
 function drawChase(M, p, o) {
-  const A4 = p.arm.map(a => a && ARM_T[ITEM[a.id].set]), at = A4[1], sit = p.boat && !o.doll, sn = o.doll ? 0 : o.sn || 0, id = p.held ? p.held.id : 0, idle = Math.sin(T3 * 1.7) * .035, U = PK, s = o.s; ev = 0;
-  const Tq = mMul(M, mMul(mT(0, (12 - 1.4 * sn) * U, 2.2 * U * sn), mX(-.45 * sn)));
+  const A4 = p.arm.map(a => a && ARM_T[ITEM[a.id].set]), at = A4[1], sit = p.boat && !o.doll, q = o.doll ? PLAYERS3.REST : p.po || PLAYERS3.REST, sn = q.sn, id = p.held ? p.held.id : 0, idle = Math.sin(T3 * 1.7) * .035, U = PK, own = !o.doll; ev = 0;
+  // legs swing with the distance walked; the hips sink as the legs spread, so the feet stay on the ground
+  const s = Math.sin(p.anim * .92), leg = s * q.go * lerp(1.0, 1.3, q.run) * (1 - sn * .35), arm = s * q.go * lerp(.85, 1.3, q.run), tw = s * q.go * lerp(.08, .15, q.run), dip = (1 - Math.cos(leg)) * 11 * (1 - q.air) * .8, lean = .15 * q.run * q.go + q.fly * clamp(q.v / 19, 0, 1) * .7;
+  if (dip) M = mMul(M, mT(0, -dip * U, 0)); if (q.swim > .01) M = mMul(M, mMul(mT(0, 14 * U, 0), mMul(mX(-1.25 * q.swim), mT(0, -14 * U, 0))));
+  const Tq = mMul(M, mMul(mT(0, (12 - 1.4 * sn) * U, 2.2 * U * sn), mMul(mY(tw), mX(-.45 * sn - lean))));
   sbox(Tq, 'body', -4, 0, -2, 4, 12, 2, -.02); if (at) sbox(Tq, 'plate', -4, 0, -2, 4, 12, 2, .55, at);
-  const N = mMul(Tq, mMul(mT(0, 12 * U, 0), mMul(mY(o.hy), mX(o.hp + .45 * sn)))); sbox(N, 'head', -4, 0, -4, 4, 8, 4); sbox(N, 'hair', -4, 0, -4, 4, 8, 4, .5);
+  const N = mMul(Tq, mMul(mT(0, 12 * U, 0), mMul(mY(o.hy - tw), mX(o.hp + .45 * sn + lean + 1.05 * q.swim)))); sbox(N, 'head', -4, 0, -4, 4, 8, 4); sbox(N, 'hair', -4, 0, -4, 4, 8, 4, .5);
   const blink = T3 % 4.3 < .13; for (const e of [-2, 2]) { if (blink) sbox(N, 'lid', e - 1, 3, -4.06, e + 1, 4, -4.02); else sbox(N, 'pupil', e - .5 + (o.lx || (e > 0 ? -.35 : .35) * .4) * .5, 3, -4.05, e + .5 + (o.lx || (e > 0 ? -.35 : .35) * .4) * .5, 4, -4.01); }
   if (A4[0]) sbox(N, 'helm', -4, 0, -4, 4, 8, 4, .95, A4[0]);
   let H1 = null; const sw = p.swing > 0 ? Math.sin(Math.PI * smooth(1 - p.swing)) : 0; for (const e of [-1, 1]) {
-    let ax = -s * e * .9, az = e * (.05 + idle), ay = 0; if (e > 0) { if (id) ax = ax * .6 + .3; ax += sw * 1.25; ay = sw * .4; }
-    if (p.bow > 0 && !o.doll) { ax = Math.PI / 2 + p.pitch; az = 0; ay = e > 0 ? .1 : -.55; } if (p.eat > 0 && e > 0 && !o.doll) { ax = 1.5 + Math.sin(T3 * 24) * .08; ay = .5; }
+    let ax = -arm * e, az = e * (.05 + idle + .3 * q.air + .22 * q.fly), ay = 0, lx = leg * e; if (e > 0 && id) ax = ax * .7 + .3;
+    ax += q.air * (.35 - .5 * q.up) - q.fly * .35; lx += q.air * e * (.38 + .12 * q.up) - q.fly * (.12 + clamp(q.v / 19, 0, 1) * .3) + q.fly * Math.sin(T3 * 2.1 + e) * .06;
+    if (q.swim > .01) { ax = lerp(ax, 1.7 + Math.sin(T3 * 5.2 + e * Math.PI / 2) * 1.15, q.swim); lx = lerp(lx, Math.sin(T3 * 11 + e * Math.PI / 2) * .42, q.swim); } if (q.climb > .01) { const c = Math.sin(p.y * 4.4 + e * Math.PI / 2); ax = lerp(ax, 2.35 + c * .45, q.climb); lx = lerp(lx, .35 - c * .4, q.climb); }
+    if (e > 0) { ax += sw * 1.25; ay = sw * .4; } if (p.bow > 0 && own) { ax = Math.PI / 2 + p.pitch + lean; az = 0; ay = e > 0 ? .1 : -.55; } if (p.eat > 0 && e > 0 && own) { ax = 1.5 + Math.sin(T3 * 24) * .08; ay = .5; }
     const A = mMul(Tq, mMul(mT(e * 6 * U, 10 * U, 0), mMul(mY(ay), mMul(mZ(az), mX(ax))))); sbox(A, 'arm', -2, -10, -2, 2, 2, 2); if (at) sbox(A, 'pad', -2, -10, -2, 2, 2, 2, .5, at); if (e > 0) H1 = A;
-    const B = mMul(M, mMul(mT(e * 2 * U, 12 * U, 2.6 * U * sn), sit ? mMul(mY(e * -.25), mX(1.42)) : mX(s * e))); sbox(B, 'leg', -2, -12, -2, 2, 0, 2, -.005 * e); if (A4[2]) sbox(B, 'greave', -2, -12, -2, 2, 0, 2, .3, A4[2]); if (A4[3]) sbox(B, 'boot', -2, -12, -2, 2, 0, 2, .5, A4[3]);
+    const B = mMul(M, mMul(mT(e * 2 * U, 12 * U, 2.6 * U * sn), sit ? mMul(mY(e * -.25), mX(1.42)) : mX(lx))); sbox(B, 'leg', -2, -12, -2, 2, 0, 2, -.005 * e); if (A4[2]) sbox(B, 'greave', -2, -12, -2, 2, 0, 2, .3, A4[2]); if (A4[3]) sbox(B, 'boot', -2, -12, -2, 2, 0, 2, .5, A4[3]);
   }
   flushE(2);
   if (id && isCube(id)) { const k = KIND[id] === 3 ? 3 : 0; wHd.v = 0; box(wHd, -.15, -.15, -.15, .15, id === T.BEDROLL ? -.05 : .15, .15, FACE[id], ES, k ? 255 : EB, { M: mMul(H1, mMul(mT(0, -10.5 * U, -2.8 * U), mY(.75))), kind: k }); flushC(wHd); }
-  else if (id) { const k = ITEM[id].kind, z = k === 'tool' ? .9 : k === 'bow' ? .8 : .5; icon(mMul(H1, mMul(mT(0, -9.4 * U, k === 'tool' ? 0 : -1.5 * U), mMul(mY(Math.PI / 2), mMul(mZ(k === 'tool' ? -.75 : k === 'bow' ? -Math.PI / 4 : 0), k === 'tool' ? mT(.33 * z, .33 * z, 0) : mT(k === 'bow' ? -.05 : .06, 0, 0))))), k === 'bow' && !o.doll ? bowPic(p.bow) : id, z); flushE(); }
+  else if (id) { const k = ITEM[id].kind, z = k === 'tool' ? .9 : k === 'bow' ? .8 : .5; icon(mMul(H1, mMul(mT(0, -9.4 * U, k === 'tool' ? 0 : -1.5 * U), mMul(mY(Math.PI / 2), mMul(mZ(k === 'tool' ? -.75 : k === 'bow' ? -Math.PI / 4 : 0), k === 'tool' ? mT(.33 * z, .33 * z, 0) : mT(k === 'bow' ? -.05 : .06, 0, 0))))), k === 'bow' && own ? bowPic(p.bow) : id, z); flushE(); }
 }
-let bYaw = 0, dollY = 0, dollP = 0, snk = 0, gaitP = 0; const wrapA = a => a - Math.round(a / TAU) * TAU;
-function playerInWorld(p, dt) {
-  const v = Math.hypot(p.vx, p.vz); let want = bYaw, d = wrapA(bYaw - p.yaw);
-  if (v > .6) { let m = wrapA(Math.atan2(-p.vx, -p.vz) - p.yaw); if (Math.abs(m) > Math.PI / 2 + .2) m = wrapA(m + Math.PI); want = p.yaw + clamp(m, -.8, .8); } else if (p.swing > 0 || p.bow > 0) want = p.yaw; else if (Math.abs(d) > .7) want = p.yaw + Math.sign(d) * .7;
-  bYaw += wrapA(want - bYaw) * Math.min(1, dt * 10); snk = lerp(snk, p.sneak && !p.fly ? 1 : 0, Math.min(1, dt * 12)); gaitP = lerp(gaitP, p.onGround || p.wet ? clamp(v / 4.3, 0, 1) : .25, Math.min(1, dt * 9));
-  if (p.boat) gaitP = 0; litAt(null, p.x, p.y + 1, p.z); ER = p.hurtT > 0 ? .45 : 0;
-  drawChase(mMul(camRel(p.x, p.y - (p.boat ? .5 : 0), p.z), mY(p.boat ? p.boat.yaw : bYaw)), p, { s: Math.sin(p.anim * .92) * .9 * gaitP, sn: snk, hy: clamp(wrapA(p.yaw - (p.boat ? p.boat.yaw : bYaw)), -1.1, 1.1), hp: clamp(p.pitch, -1.3, 1.3), lx: 0 }); ER = 0;
+let dollY = 0, dollP = 0; const wrapA = a => a - Math.round(a / TAU) * TAU;
+// a player standing in the world: this one or somebody else. Falls over when beaten.
+function playerInWorld(p) {
+  const o = p.po; if (!o || p.deathT > 1.3) return; const yaw = p.boat ? p.boat.yaw : o.yaw, k = p.alive ? 0 : ease(clamp(p.deathT / .5, 0, 1)); litAt(null, p.x, p.y + 1, p.z); ER = p.hurtT > 0 || k ? .45 : 0;
+  let M = mMul(camRel(p.x, p.y - (p.boat ? .5 : 0), p.z), mY(yaw)); if (k) M = mMul(M, mMul(mT(0, .16 * k, 0), mZ(k * Math.PI / 2)));
+  drawChase(M, p, { hy: clamp(wrapA(p.yaw - yaw), -1.1, 1.1), hp: clamp(p.pitch, -1.3, 1.3), lx: 0 }); ER = 0;
 }
 // live character in the inventory: head, body and eyes follow the mouse
 function doll(dt) {
@@ -927,7 +940,7 @@ function doll(dt) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); gl.clearColor(.012, .014, .022, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
   bindT(1, texI); bindT(2, texS); bindT(0, texA, gl.TEXTURE_2D_ARRAY); const keep = E0, p = G.player, base = mMul(mT(0, 0, -4.75), mMul(mX(.09), mT(0, -.94, 0))); ES = 255; EB = 0; ER = p.hurtT > 0 ? .45 : 0;
   E0 = Object.assign({}, keep, { vp: persp(.5, w / h, .1, 20), sun: [0, 1, 0], lit: norm3([.45, .55, .8]), litC: [1.5, 1.42, 1.3], amb: [.62, .66, .78], held: [0, 0, 0], glow: [0, 0, 0], fog: [900, 1000, 0, 0], deep: 0, expo: 1.05, out: 1, shOn: 0 });
-  drawChase(mMul(base, mY(Math.PI + dollY * .32)), p, { doll: true, s: 0, hy: dollY * .4, hp: dollP * .4, lx: -clamp(dollY * 1.2, -1, 1) || .001 }); ER = 0; E0 = keep;
+  drawChase(mMul(base, mY(Math.PI + dollY * .32)), p, { doll: true, hy: dollY * .4, hp: dollP * .4, lx: -clamp(dollY * 1.2, -1, 1) || .001 }); ER = 0; E0 = keep;
   gl.disable(gl.SCISSOR_TEST); const x = c2.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, cv.height - h, w, h, 0, 0, W2, H2);
 }
 
@@ -968,7 +981,7 @@ function render3(dt, al = 1) {
   try { drawAll(dt); } finally { for (const [o, x, y, z] of back) { o.x = x; o.y = y; o.z = z; } for (const [m, y, a] of my) { m.yaw = y; m.anim = a; } p.anim = pa; p.bob = pb0; }
 }
 function drawAll(dt) {
-  resize(); stream(STATE === 'loading' ? 26 : STATE === 'paused' || G.isTitle ? 4 : 5); if (invOpen) doll(dt);
+  PLAYERS3.pose(G.player, STATE === 'paused' ? 0 : dt); PLAYERS3.frame(dt); resize(); stream(STATE === 'loading' ? 26 : STATE === 'paused' || G.isTitle ? 4 : 5); if (invOpen) doll(dt);
   const p = G.player, look3 = G.isTitle; let ey = eye(p); p.eyeS = p.eyeS === undefined || Math.abs(p.eyeS - ey) > 1.2 ? ey : lerp(p.eyeS, ey, Math.min(1, dt * 16)); ey = p.eyeS;
   bobS = lerp(bobS, p.onGround && !third && OPT.bob ? clamp(Math.hypot(p.vx, p.vz) / 6, 0, 1) : 0, Math.min(1, dt * 9)); const bobA = bobS; let yaw = p.yaw, pit = p.pitch, roll = Math.cos(p.bob * 1.5) * .0045 * bobA;
   if (!p.alive) { const k = ease(p.deathT / .9); roll = k * .75; ey -= k * 1.1; } if (p.hurtT > 0) roll += Math.sin(p.hurtT / .3 * Math.PI) * .07; if (G.shake > 0) { yaw += Math.sin(T3 * 61) * G.shake * .03; pit += Math.cos(T3 * 53) * G.shake * .03; }
@@ -979,7 +992,7 @@ function drawAll(dt) {
   const px = Math.sqrt(Math.min(1, (Q > 1 ? 2.7e6 : 4.2e6) / (cv.width * cv.height))) * scale, w = Q ? Math.max(8, Math.round(cv.width * px)) : cv.width, h = Q ? Math.max(8, Math.round(cv.height * px)) : cv.height;
   const asp = w / h, fov = clamp(OPT.fov * Math.PI / 180 * (asp < 1 ? 1.12 : 1) * fovK, .5, 2.1), near = .06, far = Math.max(150, (RD + 2) * 16), R = [rx, 0, rz], U = [Math.sin(pit) * Math.sin(yaw), Math.cos(pit), Math.sin(pit) * Math.cos(yaw)], cr = Math.cos(roll), sr = Math.sin(roll);
   const R2 = [R[0] * cr + U[0] * sr, U[1] * sr, R[2] * cr + U[2] * sr], U2 = [U[0] * cr - R[0] * sr, U[1] * cr, U[2] * cr - R[2] * sr]; camR = R2; camU = U2;
-  const view = new Float32Array([R2[0], U2[0], -d[0], 0, R2[1], U2[1], -d[1], 0, R2[2], U2[2], -d[2], 0, 0, 0, 0, 1]), VP = mul(persp(fov, asp, near, far), view), tn2 = Math.tan(fov / 2); viewNow = { VP, x: camX, y: camY, z: camZ };
+  const view = new Float32Array([R2[0], U2[0], -d[0], 0, R2[1], U2[1], -d[1], 0, R2[2], U2[2], -d[2], 0, 0, 0, 0, 1]), VP = mul(persp(fov, asp, near, far), view), tn2 = Math.tan(fov / 2); viewNow = { VP, x: camX, y: camY, z: camZ, R: R2, U: U2, d, t: tn2, a: asp };
   // light of the moment
   const S = skyNow(G.time), wet = get(F(camX), F(camY), F(camZ)) === T.WATER && camY < SEA + .92, open = getL(F(camX), F(camY), F(camZ), 1) / 15; eyeL = lerp(eyeL, open, Math.min(1, dt * 1.6));
   const it = p.held ? p.held.id : 0, hl = !p.alive || look3 ? null : it === T.TORCH ? [1, .57, .25] : it === T.LAMP ? [1.1, .82, .5] : it === I.SHARD ? [.16, .34, .44] : null; heldL = heldL.map((v, i) => lerp(v, hl ? hl[i] : 0, Math.min(1, dt * 8)));
@@ -1017,10 +1030,15 @@ function finish(w, h, wet, E) {
 let shFrame = 0, shAt = null;
 function sunView(l, title) {
   const N = SHN(), RR = Math.min(RD * 16 + 8, 112), Z = RR * 1.5 + 70, r = norm3(cross3([0, 0, 1], l)), u = cross3(l, r);
-  if (Q === 1 && shAt && shAt.r === RR && (shFrame++ & 1)) { const o = [camX - shAt.x, camY - shAt.y, camZ - shAt.z], m = new Float32Array(shAt.m); for (let k = 0; k < 3; k++) m[12 + k] += m[k] * o[0] + m[4 + k] * o[1] + m[8 + k] * o[2]; E0.shM = m; E0.shP = [1 / N, RR, 2 * RR / N]; return; }
-  const m = new Float32Array([r[0] / RR, u[0] / RR, -l[0] / Z, 0, r[1] / RR, u[1] / RR, -l[1] / Z, 0, r[2] / RR, u[2] / RR, -l[2] / Z, 0, 0, 0, 0, 1]); shAt = { m, x: camX, y: camY, z: camZ, r: RR }; E0.shM = m; E0.shP = [1 / N, RR, 2 * RR / N];
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.shadow.f); gl.viewport(0, 0, N, N); gl.clear(gl.DEPTH_BUFFER_BIT); const P = PR.shChunk; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uShM, false, m); gl.uniform1f(P.u.uTime, E0.time); gl.uniform1i(P.u.uTex, 0);
-  for (const c of W.chunks.values()) { if (!c.nop) continue; const x = c.cx * 16 - camX, z = c.cz * 16 - camZ; if (Math.hypot(x + 8, z + 8) > RR + 10) continue; gl.uniform3f(P.u.uO, x, -camY, z); gl.uniform3f(P.u.uW, c.cx * 16, 0, c.cz * 16); gl.bindVertexArray(c.op.vao); gl.drawElements(gl.TRIANGLES, c.nop, gl.UNSIGNED_INT, 0); }
+  E0.shP = [1 / N, RR, 2 * RR / N];
+  if (shAt && shAt.r === RR && (shFrame++ & 1)) { // the land has not moved: keep its picture and only shift it to where the camera is now
+    const o = [camX - shAt.x, camY - shAt.y, camZ - shAt.z], m = E0.shM = new Float32Array(shAt.m); for (let k = 0; k < 3; k++) m[12 + k] += m[k] * o[0] + m[4 + k] * o[1] + m[8 + k] * o[2];
+  } else {
+    const m = E0.shM = new Float32Array([r[0] / RR, u[0] / RR, -l[0] / Z, 0, r[1] / RR, u[1] / RR, -l[1] / Z, 0, r[2] / RR, u[2] / RR, -l[2] / Z, 0, 0, 0, 0, 1]); shAt = { m, x: camX, y: camY, z: camZ, r: RR };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, RT.still.f); gl.viewport(0, 0, N, N); gl.clear(gl.DEPTH_BUFFER_BIT); const P = PR.shChunk; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uShM, false, m); gl.uniform1f(P.u.uTime, E0.time); gl.uniform1i(P.u.uTex, 0);
+    for (const c of W.chunks.values()) { if (!c.nop) continue; const x = c.cx * 16 - camX, z = c.cz * 16 - camZ; if (Math.hypot(x + 8, z + 8) > RR + 10) continue; gl.uniform3f(P.u.uO, x, -camY, z); gl.uniform3f(P.u.uW, c.cx * 16, 0, c.cz * 16); gl.bindVertexArray(c.op.vao); gl.drawElements(gl.TRIANGLES, c.nop, gl.UNSIGNED_INT, 0); }
+  }
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, RT.still.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, RT.shadow.f); gl.blitFramebuffer(0, 0, N, N, 0, 0, N, N, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.shadow.f); gl.viewport(0, 0, N, N);
   inShadow = true; creatures(G.player, 0, title); inShadow = false;
 }
 const camRel = (x, y, z) => mT(x - camX, y - camY, z - camZ);
@@ -1028,11 +1046,11 @@ function creatures(p, dt, title) {
   ev = 0; ER = 0; wDy.v = 0; const main = !inShadow;
   if (main) { for (const m of G.mobs) shadow(m.x, m.y, m.z, m.r * 1.15); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); flushE(); gl.disable(gl.BLEND); } MA.t = T3;
   for (const m of G.mobs) { litAt(m, m.x, m.y + .6, m.z); ER = m.hurtT > 0 ? .5 : 0; let M = mMul(camRel(m.x, m.y, m.z), mY(m.yaw)); if (m.dying) { const k = clamp(m.dying / .45, 0, 1); M = mMul(M, mMul(mT(0, m.r * .35 * k, 0), mZ(ease(k) * Math.PI / 2))); } MOBS3D.draw[m.type](MA, M, m, Math.sin(m.anim) * .8 * m.gait); } ER = 0; for (const b of G.boats) { litAt(b, b.x, b.y + .4, b.z); MOBS3D.draw.boat(MA, mMul(camRel(b.x, b.y, b.z), mMul(mY(b.yaw), mZ(Math.sin(T3 * 1.4 + b.x) * .02 + Math.sin(b.rock * 30) * b.rock * .25))), b, 0); } flushE(8);
-  if (main && third && p.alive) shadow(p.x, p.y, p.z, .4);
+  if (main && third && p.alive) shadow(p.x, p.y, p.z, .4); if (main) for (const q of PLAYERS3.list) if (q.seen && q.alive) shadow(q.x, q.y, q.z, .4);
   for (const q of G.drops) { const pop = ease((q.age || 0) / .18), M = mMul(camRel(q.x, q.y + .17 + Math.sin((q.a || 0) * 1.6) * .05, q.z), mMul(mY(q.a), mS(pop))), id = q.slot.id; litAt(null, q.x, q.y + .1, q.z); if (main) shadow(q.x, q.y, q.z, .16); if (isCube(id)) { const s = .13, k = KIND[id] === 3 ? 3 : 0, h = id === T.BEDROLL ? -.04 : s; for (let i = 0; i < (q.slot.n > 1 ? 2 : 1); i++) box(wDy, -s + i * .07, -s + i * .09, -s + i * .06, s + i * .07, h + i * .09, s + i * .06, FACE[id], ES, k ? 255 : EB, { M, kind: k }); } else icon(M, id, .46); }
   for (const a of G.proj) { litAt(null, a.x, a.y, a.z); if (!a.stuck) { a.ry = Math.atan2(-a.vx, -a.vz); a.rx = Math.atan2(a.vy, Math.hypot(a.vx, a.vz)); } const M = mMul(camRel(a.x, a.y, a.z), mMul(mY(a.ry || 0), mX(a.rx || 0))); cube(M, -.025, -.025, -.1, .025, .025, .5, a.mob ? '#e9e3b4' : '#8a5a2e'); cube(M, -.05, -.05, -.2, .05, .05, -.08, a.mob ? '#7fbf6a' : '#c3c8d0'); if (!a.mob) cube(M, -.06, -.01, .36, .06, .01, .52, '#ffffff'); }
   lid3(dt); if (main) bits();
-  flushC(wDy); if (main) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } flushE(); if (!title && p.alive && (third || inShadow)) playerInWorld(p, dt); if (main) gl.disable(gl.BLEND);
+  flushC(wDy); if (main) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } flushE(); if (!title) { if (third || (inShadow && p.alive)) playerInWorld(p); for (const q of PLAYERS3.list) if (q.seen) playerInWorld(q); } if (main) gl.disable(gl.BLEND);
 }
 // particles: chips cut from block textures, or plain coloured specks, always facing you
 function bits() {
@@ -1135,7 +1153,7 @@ addEventListener('mousemove', e => { if (G && G.is3D && STATE === 'playing' && !
 function prime(r) { const p = G.player, cx = F(p.x) >> 4, cz = F(p.z) >> 4; for (const [a, b, d] of RING) if (d <= r + 1.5) ensure(cx + a, cz + b); for (const [a, b, d] of RING) if (d <= r) { const c = W.chunks.get(ck(cx + a, cz + b)); if (c.dirty && ready(c)) meshChunk(c); } }
 function stop() { if (W) { for (const c of W.chunks.values()) freeChunk(c); W = null; lcx = 1e9; } lid = null; cv.style.display = 'none'; unlock(); }
 function newWorld(seed, data, gen = 2) {
-  stop(); W = { seed, gen, structs: new Map(), seen: new Set(data && data.seen), guests: [], chunks: new Map(), edits: data ? data.edits : new Map(), chests: data ? data.chests : new Map(), furn: (data && data.furn) || new Map(), crops: (data && data.crops) || new Map(), towers: new Map(), beacon: { x: 0, y: 0, z: 0 }, spawn: null, villages: [], kind: '3d', biome: [], w: 1 }; STRUCT3.bind(W, column);
+  stop(); PLAYERS3.clear(); spot = null; W = { seed, gen, structs: new Map(), seen: new Set(data && data.seen), guests: [], chunks: new Map(), edits: data ? data.edits : new Map(), chests: data ? data.chests : new Map(), furn: (data && data.furn) || new Map(), crops: (data && data.crops) || new Map(), towers: new Map(), beacon: { x: 0, y: 0, z: 0 }, spawn: null, villages: [], kind: '3d', biome: [], w: 1 }; STRUCT3.bind(W, column);
   let bx = 8, bz = 8; for (let i = 0; i < 4000; i++) { const a = i * 2.4, r = Math.sqrt(i) * 9, x = Math.round(8 + Math.cos(a) * r), z = Math.round(8 + Math.sin(a) * r), c = column(x, z), h = c.h, b = c.b; if (h > SEA + 2 && h < 48 && (b === B_PLAINS || b === B_FOREST || b === B_BLOSSOM) && Math.abs(column(x + 8, z).h - h) < 3 && Math.abs(column(x - 5, z + 5).h - h) < 4) { bx = x; bz = z; break; } }
   W.beacon = { x: bx, z: bz, y: column(bx, bz).h }; const sz = bz + 9; W.home = W.spawn = { x: bx + .5, y: column(bx, sz).h + 1.05, z: sz + .5 }; if (data && data.spawn) W.spawn = data.spawn;
   G = { is3D: true, creative: false, seed, world: W, dim: 'd3', mobs: [], drops: [], proj: [], parts: [], boats: [], clouds: [], toasts: [], flow: [], flowT: 0, crystals: null, dragon: null, time: .09, dayCount: 1, daylight: 1, isNight: false, run: 0, toEnd: null, bossRun: 0, bossDone: null, shake: 0, spawnT: .5, stats: { kills: 0, mined: 0, crafted: 0, placed: 0 }, tut: {}, eyesPlaced: 0, shards: 0, party: 0, lastNightToast: -1, hurtFlash: 0, goals: {} };
@@ -1143,7 +1161,7 @@ function newWorld(seed, data, gen = 2) {
 }
 function start(meta, data) {
   newWorld(meta.seed | 0, data, meta.gen || 1); G.creative = meta.mode === 'creative';
-  if (data) { for (const k of ['time', 'dayCount', 'run', 'stats', 'tut', 'shards', 'goals']) if (data[k] !== undefined) G[k] = data[k]; const { armor: oldA, ...pl } = data.player; Object.assign(G.player, pl, { peak: pl.y, alive: true }); if (!pl.arm && oldA) G.player.arm[1] = newSlot(oldA.id === I.DARMOR ? I.DIAMONDSET + 1 : I.IRONSET + 1, 1); G.boats = (data.boats || []).map(b => newBoat(...b)); G.mobs = data.mobs.filter(m => M3[m[0]])  .map(m => { const q = mob(...m); if (m[5] !== undefined && m[5] !== null) { q.hx = m[5]; q.hz = m[6]; } return q; }); for (const d of data.drops || []) drop(d[0], d[1], d[2], d[3], 0, 0, 0); }
+  if (data) { for (const k of ['time', 'dayCount', 'run', 'stats', 'tut', 'shards', 'goals']) if (data[k] !== undefined) G[k] = data[k]; const { armor: oldA, ...pl } = data.player; Object.assign(G.player, pl, { peak: pl.y, alive: true }); if (!pl.arm && oldA) G.player.arm[1] = newSlot(oldA.id === I.DARMOR ? I.DIAMONDSET + 1 : I.IRONSET + 1, 1); G.boats = (data.boats || []).map(b => newBoat(...b)); G.mobs = data.mobs.filter(m => M3[m[0]])  .map(m => { const q = mob(...m); if (m[5] !== undefined && m[5] !== null) { q.hx = m[5]; q.hz = m[6]; } return q; }); for (const d of data.drops || []) drop(d[0], d[1], d[2], d[3], 0, 0, 0); for (const q of data.loose || []) if (stow(G.player.inv, q, INV_ORDER)) drop(pl.x, pl.y + .5, pl.z, q, 0, 0, 0); }
   else { if (G.creative) [T.GRASS, T.COBBLE, T.PLANKS, T.LOG, T.GLASS, T.BRICK, T.LAMP, T.PLEAVES, T.TORCH].forEach((id, i) => { G.player.inv[i] = newSlot(id, 64); }); const p = G.player; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) ensure((F(p.x) >> 4) + a, (F(p.z) >> 4) + b); let y = H - 2; while (y > 1 && !S3[get(F(p.x), y, F(p.z))]) y--; if (y < 60) p.y = W.spawn.y = p.peak = y + 1.02; }
   third = 0; aim = aimM = null; G.fresh = !data; G.loadT = 0; if (data && !data.goals) GOALS3.adopt(); STATE = 'loading'; lock();
 }
@@ -1157,7 +1175,7 @@ function titleTick(dt) { const p = G.player; snap(); p.yaw += dt * .028; G.time 
 function save() {
   const p = G.player, o = {}; for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'hp', 'food', 'inv', 'arm', 'sel', 'fly', 'air']) o[k] = p[k];
   if (!p.alive) Object.assign(o, W.spawn, { hp: 20, food: 20, air: 10, fly: false });
-  return { edits: W.edits, chests: W.chests, furn: W.furn, crops: W.crops, boats: G.boats.map(b => [b.x, b.y, b.z, b.yaw]), spawn: W.spawn, seen: [...W.seen], goals: G.goals, time: G.time, dayCount: G.dayCount, run: G.run, stats: G.stats, tut: G.tut, shards: G.shards, player: o, mobs: G.mobs.filter(m => !m.d.hostile && !m.dead && !m.dying).map(m => [m.type, m.x, m.y, m.z, m.hp, m.hx, m.hz]), drops: G.drops.filter(d => !d.dead).map(d => [d.x, d.y, d.z, d.slot]) };
+  return { edits: W.edits, chests: W.chests, furn: W.furn, crops: W.crops, boats: G.boats.map(b => [b.x, b.y, b.z, b.yaw]), spawn: W.spawn, seen: [...W.seen], goals: G.goals, time: G.time, dayCount: G.dayCount, run: G.run, stats: G.stats, tut: G.tut, shards: G.shards, player: o, loose: p.alive ? GUI3.loose() : [], mobs: G.mobs.filter(m => !m.d.hostile && !m.dead && !m.dying).map(m => [m.type, m.x, m.y, m.z, m.hp, m.hx, m.hz]), drops: G.drops.filter(d => !d.dead).map(d => [d.x, d.y, d.z, d.slot]) };
 }
 function key(code) {
   const p = G.player;
@@ -1179,9 +1197,11 @@ function locate(w) {
   if (W.gen > 1 && STRUCT3.KINDS[w]) { for (const r of [500, 1500]) { if (!best) for (const q of STRUCT3.near(w, p.x, p.z, r)) see(STRUCT3.NAMES[w], q.x, w === 'dungeon' ? STRUCT3.roomY(q) : w === 'temple' ? q.y + 1 : w === 'tower' ? q.y + STRUCT3.towerTop : q.y + 1, w === 'mine' || w === 'tower' ? q.z : w === 'temple' || w === 'dungeon' ? q.z + 1 : q.z + 4); } } else if (w === 'tower') for (const t of towersNear(p.x, p.z, 3)) see('Ruin tower', t.x, t.y + 10, t.z + 1); return best;
 }
 const command = { set(x, y, z, id) { if (!chunkAt(x, z) || y < 1 || y >= H) return false; if (get(x, y, z)) clearB(x, y, z, false); if (id) setB(x, y, z, id); if (isDoor(id) && !get(x, y + 1, z)) setB(x, y + 1, z, id); if (isFurn(id)) W.furn.set(pk(x, y, z), BLOCKS3.newFurnace()); if (id === T.CHEST) W.chests.set(pk(x, y, z), new Array(27).fill(null)); if (!id) settle(x, y, z); return true; }, kill() { G.player.invul = 0; die3('your own command'); } };
+// phones take the graphics chip away when they need it, for example after switching apps
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); graphicsLost(); });
 return {
   tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,
-  shot(f) { wantShot = f; }, aimMob: () => aimM, get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
+  shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, setFrom(x, y, z, id) { if (id === 0 || (BLOCK[id] && !BLOCK[id].unb)) setB(x, y, z, id); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
   get rd() { return RD; }, set rd(v) { RD = OPT.rd = clamp(v, 3, 12); saveOpt(); }, get chunks() { return W ? W.chunks.size : 0; },
   dbg: { bench() { const t = performance.now(); for (let i = 0; i < 6; i++) genChunk(400 + i, 9); const g = (performance.now() - t) / 6, u = performance.now(); let k = 0; for (const c of W.chunks.values()) if (ready(c) && k < 10) { meshChunk(c); k++; } return [+g.toFixed(1), +((performance.now() - u) / k).toFixed(1)]; }, get W() { return W; }, get, setB, getL, ray, chunkAt, column, towersNear, genChunk, hits, mob, M3, set tier(q) { OPT.gfx = ['fast', 'fancy', 'shaders'][q]; applyGfx(); }, HS, set third(v) { third = v; } }
 };

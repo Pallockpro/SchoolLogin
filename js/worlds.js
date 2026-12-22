@@ -84,6 +84,7 @@ function syncNew() {
 function createWorld() {
   const kind = radio('kind'); if (kind === '3d' && !GAME3D) { $('kindNote').textContent = 'This browser cannot run 3D worlds (WebGL 2 is missing). Try a 2D world instead.'; return; }
   const name = ($('nwName').value.trim() || $('nwName').placeholder).slice(0, 28);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser not to clear worlds when space runs low
   launch({ id: Date.now().toString(36) + (Math.random() * 1e6 | 0).toString(36), name, kind, mode: kind === '3d' ? radio('mode') : 'survival', seed: seedOf($('nwSeed').value), gen: 2, created: Date.now(), played: Date.now(), day: 1 }, null);
 }
 async function playWorld(w) {
@@ -129,8 +130,18 @@ function syncSettings() {
   set('btnSound', muted ? 'Sound: Off' : 'Sound: On'); $('setSfx').value = VOL.sfx * 100; set('outSfx', 'Sounds: ' + PC(VOL.sfx)); $('setMusic').value = VOL.music * 100; set('outMusic', 'Music: ' + PC(VOL.music)); $('setVoice').value = VOL.voice * 100; set('outVoice', 'Voice: ' + PC(VOL.voice)); set('oSubs', 'Subtitles: ' + (VOL.subs ? 'ON' : 'OFF')); if (!GAME3D) return;
   const O = GAME3D.OPT; $('setRd').value = GAME3D.rd; set('outRd', `View Distance: ${GAME3D.rd} chunks`); $('setFov').value = O.fov; set('outFov', `Field of View: ${O.fov}`); $('setSens').value = Math.round(O.sens * 100); set('outSens', `Camera Sensitivity: ${Math.round(O.sens * 100)}%`);
   set('oGfx', `Graphics: ${GFXN[O.gfx]}${O.gfx === 'auto' && GAME3D.tier >= 0 ? ` (${GFXN[GFX[GAME3D.tier + 1]]})` : ''}`); set('oGui', 'GUI Scale: ' + (+O.gui || 'Auto')); set('oBob', 'View Bobbing: ' + (O.bob ? 'ON' : 'OFF'));
+  set('oTap', 'Touch: ' + (O.tap === 0 ? 'Crosshair' : 'Tap Anywhere')); $('setBtn').value = O.tb || 100; set('outBtn', `Button Size: ${O.tb || 100}%`); $('oFull').hidden = !document.fullscreenEnabled; set('oFull', 'Full Screen: ' + (document.fullscreenElement ? 'ON' : 'OFF'));
   set('gfxNote', 'These settings are for 3D worlds. If the game feels slow, pick Fancy or Fast graphics, or a shorter view distance.');
 }
+const applyButtons = () => document.documentElement.style.setProperty('--tb', (GAME3D && GAME3D.OPT.tb || 100) / 100);
+function fullScreen() { const el = document.documentElement; if (document.fullscreenElement) { document.exitFullscreen(); return; } el.requestFullscreen({ navigationUI: 'hide' }).then(() => { if (TOUCH && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); }).catch(() => {}); }
+// The graphics chip was taken away: save, and offer to come straight back to the same world
+async function graphicsLost() {
+  const id = CUR && G && G.is3D ? CUR.id : ''; if (STATE === 'playing') pauseGame(); await saveNow(); STATE = 'lost'; hideAll(); GAME3D.unlock();
+  $('lostNote').textContent = id ? `This happens when the device needs its graphics chip for something else. “${CUR.name}” is saved. Continue to go on where you were.` : 'This happens when the device needs its graphics chip for something else.'; $('lost').classList.add('show');
+  $('btnLost').onclick = () => { try { if (id) sessionStorage.setItem('chasesCrafting.resume', id); } catch (e) { } location.reload(); };
+}
+async function resumeWorld() { let id = null; try { id = sessionStorage.getItem('chasesCrafting.resume'); sessionStorage.removeItem('chasesCrafting.resume'); } catch (e) { } if (!id) return; const w = (await listWorlds().catch(() => [])).find(q => q.id === id); if (w) playWorld(w); }
 function changeOption(fn) { if (GAME3D) { fn(GAME3D.OPT); GAME3D.saveOpt(); } syncSettings(); }
 function pauseGame() {
   if (STATE !== 'playing') return; closeInventory(true); STATE = 'paused'; closeChat(false); mouse.l = mouse.r = false; if (G.is3D) { GAME3D.unlock(); snapWorld(); } saveNow();

@@ -533,6 +533,8 @@ function addToSlots(arr, id, n, order) {
   for (const i of order) { if (n <= 0) break; if (!arr[i]) { const k = Math.min(ms, n); arr[i] = newSlot(id, k); n -= k; } }
   return n;
 }
+// put a whole stack away and keep how worn it is; returns how many did not fit
+function stow(arr, s, order) { if (s.d === undefined) return addToSlots(arr, s.id, s.n, order); for (const i of order || arr.keys()) if (!arr[i]) { arr[i] = Object.assign({}, s); return 0; } return s.n; }
 function countItem(arr, id) { let n = 0; for (const s of arr) if (s && s.id === id) n += s.n; return n; }
 function removeItem(arr, id, n) { for (let i = arr.length - 1; i >= 0 && n > 0; i--) { const s = arr[i]; if (s && s.id === id) { const k = Math.min(s.n, n); s.n -= k; n -= k; if (s.n <= 0) arr[i] = null; } } return n; }
 const INV_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, ...Array.from({ length: 27 }, (_, i) => i + 9)];

@@ -102,7 +102,7 @@ body.touch #muteBtn{display:none}
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tbtn svg,#tPad svg{width:46%;height:46%;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:.9;pointer-events:none}
 .tbtn.on,#tPad .half.on{background:rgba(255,255,255,.3)}
-#tJoy{position:absolute;pointer-events:auto;touch-action:none;left:calc(12px + env(safe-area-inset-left));bottom:12px;width:136px;height:136px;border-radius:50%;
+#tJoy{position:absolute;pointer-events:auto;touch-action:none;left:calc(12px + env(safe-area-inset-left));bottom:12px;width:calc(136px*var(--tb,1));height:calc(136px*var(--tb,1));border-radius:50%;
   background:radial-gradient(circle,rgba(18,22,34,.35) 0%,rgba(18,22,34,.55) 70%);border:1.5px solid rgba(255,255,255,.22);box-shadow:0 6px 18px rgba(0,0,0,.25);
   -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #tJoy .ring{position:absolute;inset:0;pointer-events:none}
@@ -119,15 +119,24 @@ body.playing #zoomUI{display:flex}
 #zoomUI button:hover{background:rgba(255,255,255,.16)}
 #zoomUI button:active{transform:scale(.94)}
 body.touch #zoomUI{right:auto;left:calc(14px + env(safe-area-inset-left));bottom:160px}
-#tJump{right:calc(14px + env(safe-area-inset-right));bottom:14px;width:84px;height:84px;border-radius:50%}
-#tDown{right:calc(110px + env(safe-area-inset-right));bottom:14px;width:58px;height:58px;border-radius:18px}
-#tInv{right:calc(14px + env(safe-area-inset-right));bottom:112px;width:58px;height:58px;border-radius:18px}
-#tPause{right:calc(80px + env(safe-area-inset-right));bottom:120px;width:44px;height:44px;border-radius:14px}
+/* --tb is the button size from Options. Every button also reacts a little outside its edge. */
+.tbtn::before,#tJoy::before{content:"";position:absolute;inset:-8px;border-radius:inherit}#tJoy::before{inset:-20px}
+#tJump{--r:calc(14px + env(safe-area-inset-right));right:var(--r);bottom:14px;width:calc(118px*var(--tb,1));height:calc(118px*var(--tb,1));border-radius:50%}#tJump::before{inset:-14px}#tJump svg{width:52%;height:52%}
+#tDown{right:calc(14px + 68px*var(--tb,1) + env(safe-area-inset-right));bottom:calc(30px + 118px*var(--tb,1));width:calc(60px*var(--tb,1));height:calc(60px*var(--tb,1));border-radius:18px}
+#tDown.lock{background:rgba(120,190,255,.45)}
+#tInv{right:calc(10px + env(safe-area-inset-right));bottom:calc(30px + 118px*var(--tb,1));width:calc(60px*var(--tb,1));height:calc(60px*var(--tb,1));border-radius:18px}
+#tPause{right:calc(14px + env(safe-area-inset-right));bottom:calc(104px + 118px*var(--tb,1));width:44px;height:44px;border-radius:14px}
+#tView{display:none}
 #tPause svg{stroke-width:3.5}
-@media (max-width:640px){#tInv{bottom:270px}#tPause{bottom:278px}body.touch #zoomUI{bottom:270px}}
+@media (max-width:640px){#tInv{bottom:270px}#tDown{right:calc(26px + 118px*var(--tb,1) + env(safe-area-inset-right));bottom:14px}#tPause{right:calc(18px + 60px*var(--tb,1));bottom:278px}body.touch #zoomUI{bottom:270px}}
 .touchOnly{display:none}
 body.touch .hintLine.touchOnly{display:block}
-body.touch .deskOnly{display:none}
+body.touch .deskOnly,body:not(.touch) .touchBt{display:none}
+body.touch img{-webkit-touch-callout:none;pointer-events:none}
+/* how much one move takes (inventory, touch) */
+.tbar{display:none}body.touch .tbar{display:flex;align-items:center;gap:6px}#tbar2 span{display:none}
+.tbar button{border:2px solid #2f3c5e;background:#182036;color:#c8d0e4;border-radius:10px;font:600 14px/1 var(--font);padding:9px 12px;cursor:pointer;touch-action:manipulation}.tbar button[aria-pressed=true]{background:#ffd24a;border-color:#ffd24a;color:#2a1c00}
+.slot.pick{outline:3px solid #ffd24a;outline-offset:1px;z-index:1}.slot.drop{background:rgba(255,255,255,.34)}body.touch .grid .slot,body.touch #inv3{touch-action:none}
 .rotateTip{display:none;margin-top:14px;font-size:14px;color:#ffe9a8;background:rgba(0,0,0,.35);padding:8px 14px;border-radius:12px}
 @media (orientation:portrait){body.touch .rotateTip{display:block}}
 .closeX{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:11px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.08);color:#fff;font-size:18px;cursor:pointer;font-family:var(--font)}

@@ -71,6 +71,9 @@ $('oBob').onclick = () => changeOption(o => { o.bob = o.bob ? 0 : 1; });
 for (const [id, k] of [['setSfx', 'sfx'], ['setMusic', 'music'], ['setVoice', 'voice']]) $(id).oninput = e => { initAudio(); VOL[k] = +e.target.value / 100; setVol(); syncSettings(); };
 $('setSfx').onchange = () => sfx('dig', 'stone');
 $('oSubs').onclick = () => { VOL.subs = !VOL.subs; setVol(); syncSettings(); };
+$('oTap').onclick = () => changeOption(o => { o.tap = o.tap === 0 ? 1 : 0; });
+$('setBtn').oninput = e => changeOption(o => { o.tb = +e.target.value; applyButtons(); });
+$('oFull').onclick = () => fullScreen(); document.addEventListener('fullscreenchange', syncSettings);
 $('oKeys').onclick = () => { hideAll(); KEYS3.draw(); $('binds').classList.add('show'); }; $('keysDone').onclick = menuBack; $('keysReset').onclick = () => KEYS3.resetAll();
 $('btnGoals').onclick = () => GOALS3.show(); $('goalsX').onclick = () => GOALS3.hide();
 $('btnIntro').onclick = () => { resumeGame(); VOICE3.after('start'); };
@@ -83,113 +86,12 @@ document.addEventListener('click', e => { if (e.target.closest('.bt,.wplay,.kind
 
 
 // ---------------------------------------------------------------------
-//  Touch controls
-// ---------------------------------------------------------------------
-function enableTouch() { if (TOUCH) return; TOUCH = true; document.body.classList.add('touch'); }
-if (TOUCH) document.body.classList.add('touch');
-addEventListener('touchstart', enableTouch, { passive: true });
-let worldTouch = null;
-function releaseTouch() { if (worldTouch) { if (worldTouch.mode === 'hold') mouse.l = false; if (worldTouch.mode === 'bow') mouse.r = false; worldTouch = null; } }
-function pulse(btn) {
-  if (btn === 'l') { mouse.l = true; mouse.lP = true; setTimeout(() => { if (!worldTouch || worldTouch.mode !== 'hold') mouse.l = false; }, 60); }
-  else { mouse.r = true; mouse.rP = true; setTimeout(() => { if (!worldTouch || worldTouch.mode !== 'bow') mouse.r = false; }, 60); }
-}
-canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-const tpts = new Map(); let pinch = null;
-const tdist = () => { const [a, b] = [...tpts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
-function cancelWorldTouch() { if (!worldTouch) return; if (worldTouch.mode === 'hold') mouse.l = false; if (worldTouch.mode === 'bow') { if (G && G.player) G.player.bow = 0; mouse.r = false; } worldTouch = null; }
-canvas.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch') return;
-  enableTouch(); initAudio();
-  tpts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (STATE !== 'playing' || invOpen || !G.player) return;
-  if (tpts.size >= 2 && G.is3D) return;
-  if (tpts.size >= 2) { cancelWorldTouch(); pinch = { d0: tdist(), z0: ZOOM }; return; }
-  const hb = hotbarHit(e.clientX, e.clientY);
-  if (hb >= 0) { G.player.sel = hb; sfx('click'); return; }
-  if (worldTouch) return;
-  mouse.x = e.clientX; mouse.y = e.clientY;
-  if (!G.is3D) { mouse.wx = G.cam.x + mouse.x * VIEW.dpr / VIEW.P; mouse.wy = G.cam.y + mouse.y * VIEW.dpr / VIEW.P; }
-  worldTouch = { id: e.pointerId, t0: performance.now(), mode: null, sx: e.clientX, sy: e.clientY, moved: false };
-  const h = G.player.held;
-  if (h && ITEM[h.id].kind === 'bow') { worldTouch.mode = 'bow'; mouse.r = true; mouse.rP = true; }
-});
-canvas.addEventListener('pointermove', e => {
-  if (e.pointerType !== 'touch') return;
-  if (tpts.has(e.pointerId)) tpts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pinch && tpts.size >= 2) { if (STATE === 'playing') setZoom(pinch.z0 * tdist() / pinch.d0); return; }
-  if (worldTouch && e.pointerId === worldTouch.id && G.is3D) { if (Math.hypot(e.clientX - worldTouch.sx, e.clientY - worldTouch.sy) > 10) worldTouch.moved = true; GAME3D.look(e.clientX - mouse.x, e.clientY - mouse.y, .0062); }
-  if (worldTouch && e.pointerId === worldTouch.id) { mouse.x = e.clientX; mouse.y = e.clientY; }
-});
-const worldTouchEnd = e => {
-  if (e.pointerType !== 'touch') return;
-  tpts.delete(e.pointerId);
-  if (pinch) { if (tpts.size < 2) pinch = null; return; }
-  if (!worldTouch || e.pointerId !== worldTouch.id) return;
-  const wt = worldTouch; worldTouch = null;
-  if (wt.mode === 'bow') { mouse.r = false; return; }
-  if (wt.mode === 'hold') { mouse.l = false; return; }
-  if (e.type === 'pointercancel' || STATE !== 'playing' || tpts.size) return;
-  if (G.is3D) { if (!wt.moved) pulse(GAME3D.aimMob() ? 'l' : 'r'); return; }
-  const m = hoverMob();
-  pulse(m && m.type !== 'villager' ? 'l' : 'r');
-};
-canvas.addEventListener('pointerup', worldTouchEnd); canvas.addEventListener('pointercancel', worldTouchEnd);
-function touchTick() {
-  if (worldTouch && !worldTouch.mode && !(G.is3D && worldTouch.moved) && performance.now() - worldTouch.t0 > 230) { worldTouch.mode = 'hold'; mouse.l = true; mouse.lP = true; }
-  const b = document.body.classList, pl = STATE === 'playing' && !invOpen;
-  if (b.contains('playing') !== pl) b.toggle('playing', pl); const soft = !!(G && G.is3D && document.querySelector('.menu.show:not(#titleScreen):not(#gameOver)')); if (b.contains('soft') !== soft) b.toggle('soft', soft);
-  if (!pl && worldTouch) releaseTouch();
-}
-// joystick: drag & hold to move, push to the edge to sprint, push up to jump
-const tJoy = $('tJoy'), knob = tJoy.querySelector('.knob');
-function joySet(e) {
-  const r = tJoy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width * .4;
-  let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy);
-  if (d > R) { dx = dx / d * R; dy = dy / d * R; }
-  JOY.x = dx / R; JOY.y = dy / R;
-  knob.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`;
-  tJoy.classList.toggle('run', Math.abs(JOY.x) > .93); tJoy.classList.toggle('jump', JOY.y < -.6);
-}
-function joyEnd(e) {
-  if (e && e.pointerId !== JOY.id) return;
-  JOY.active = false; JOY.id = null; JOY.x = JOY.y = 0;
-  knob.style.transition = 'transform .14s cubic-bezier(.3,1.6,.5,1)'; knob.style.transform = 'translate(-50%,-50%)';
-  tJoy.classList.remove('run', 'jump', 'on');
-}
-tJoy.addEventListener('pointerdown', e => {
-  e.preventDefault(); initAudio(); if (JOY.active) return;
-  JOY.active = true; JOY.id = e.pointerId; try { tJoy.setPointerCapture(e.pointerId); } catch (_) { }
-  knob.style.transition = 'none'; tJoy.classList.add('on'); joySet(e);
-});
-tJoy.addEventListener('pointermove', e => { if (e.pointerId === JOY.id) joySet(e); });
-tJoy.addEventListener('pointerup', joyEnd); tJoy.addEventListener('pointercancel', joyEnd);
-addEventListener('blur', () => joyEnd(null));
-for (const el of document.querySelectorAll('#touchUI .tbtn[data-key]')) {
-  let k = el.dataset.key, pid = null;
-  el.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); pid = e.pointerId; try { el.setPointerCapture(e.pointerId); } catch (_) { } k = G && G.is3D && el.dataset.key === 'KeyS' ? 'KeyC' : el.dataset.key; keys[k] = true; if (G && G.is3D) GAME3D.key(k); el.classList.add('on'); });
-  const up = e => { if (e.pointerId !== pid) return; pid = null; keys[k] = false; el.classList.remove('on'); };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-}
-$('tInv').addEventListener('pointerdown', e => { e.preventDefault(); if (STATE === 'playing') { invOpen ? closeInventory() : openInventory(null); } });
-$('tPause').addEventListener('pointerdown', e => { e.preventDefault(); pauseGame(); });
-$('invClose').addEventListener('click', () => closeInventory());
-document.addEventListener('contextmenu', e => { if (TOUCH) e.preventDefault(); });
-let gz0 = 1;
-document.addEventListener('gesturestart', e => { e.preventDefault(); gz0 = ZOOM; });
-document.addEventListener('gesturechange', e => { e.preventDefault(); if (STATE === 'playing' && !pinch && !invOpen) setZoom(gz0 * e.scale); });
-document.addEventListener('gestureend', e => e.preventDefault());
-// zoom buttons
-const zoomStep = f => { if (STATE === 'playing') setZoom(ZOOM * f); };
-$('zIn').addEventListener('click', () => zoomStep(1.2));
-$('zOut').addEventListener('click', () => zoomStep(1 / 1.2));
-$('zIn').addEventListener('dblclick', e => e.preventDefault()); $('zOut').addEventListener('dblclick', e => e.preventDefault());
-
-// ---------------------------------------------------------------------
 //  Main loop
 // ---------------------------------------------------------------------
 let lastT = performance.now(), acc = 0;
 function frame(now) {
+  // menus on a phone do not need every frame: saves battery and heat
+  const rest = !TOUCH ? 0 : STATE === 'paused' ? 60 : STATE === 'title' || invOpen ? 30 : 0; if (rest && now - lastT < rest) { requestAnimationFrame(frame); return; }
   const dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
   acc += dt; let n = 0;
   try {
@@ -198,6 +100,7 @@ function frame(now) {
     if (STATE === 'victory') drawFX(dt);
     else if (G && G.is3D) { GAME3D.render(dt, acc * 60); GUI3.hud(dt); if (invOpen) GUI3.tick(); if (STATE === 'loading') loadTick(dt); else VOICE3.tick(dt); }
     else if (G) { renderScene(G, dt); if (!G.isTitle) drawHUD(dt); }
+    if (STATE === 'playing' && !invOpen) drawTouch(ctx, VIEW.dpr, dt);
     autosave(dt);
     musicTick(dt); touchTick();
   } catch (err) { console.error(err); }

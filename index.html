@@ -62,6 +62,9 @@
     <label class="sl"><input type="range" id="setMusic" min="0" max="100" step="5"><span id="outMusic"></span></label>
     <label class="sl"><input type="range" id="setVoice" min="0" max="100" step="5"><span id="outVoice"></span></label>
     <button class="bt" id="oSubs" type="button"></button>
+    <button class="bt touchBt" id="oTap" type="button"></button>
+    <label class="sl touchBt"><input type="range" id="setBtn" min="80" max="140" step="5"><span id="outBtn"></span></label>
+    <button class="bt" id="oFull" type="button"></button>
     <button class="bt" id="oKeys" type="button">Key Binds...</button>
     <button class="bt" id="btnSound" type="button">Sound: On</button>
     <p class="note" id="gfxNote"></p>
@@ -85,10 +88,11 @@
         <div class="keys touchOnly">
           <span><span class="k">Joystick</span></span><span>Walk · push all the way forward to sprint</span>
           <span><span class="k">Drag</span></span><span>Look around</span>
-          <span><span class="k">Tap</span></span><span>Place block · eat · open · hit a creature</span>
-          <span><span class="k">Hold</span></span><span>Mine the block in the crosshair</span>
-          <span><span class="k">▲</span> <span class="k">▼</span></span><span>Jump / sneak · in creative, double-tap ▲ to fly</span>
-          <span><span class="k">Backpack</span></span><span>Inventory &amp; crafting</span>
+          <span><span class="k">Tap</span></span><span>Place, use, eat or hit, right where you tap</span>
+          <span><span class="k">Hold</span></span><span>Break the block under your finger. The ring shows how far you are</span>
+          <span><span class="k">▲</span> <span class="k">▼</span></span><span>Jump / sneak · double-tap ▼ to stay crouched · in creative, double-tap ▲ to fly</span>
+          <span><span class="k">Backpack</span></span><span>Inventory &amp; crafting. Drag items, or tap one and then a slot. Hold a stack to take half</span>
+          <span><span class="k">Hotbar</span></span><span>Tap to choose · hold to drop</span>
         </div>
         <div class="keys deskOnly">
           <span><span class="k">W</span> <span class="k">A</span> <span class="k">S</span> <span class="k">D</span></span><span>Move</span>
@@ -203,6 +207,12 @@
 
 <div id="inv3" class="overlay"><div class="iwrap" id="iwrap"></div></div>
 
+<div id="lost" class="overlay menu">
+  <h2>The graphics were reset</h2>
+  <p class="note" id="lostNote"></p>
+  <div class="col"><button class="bt" id="btnLost" type="button">Continue</button></div>
+</div>
+
 <div id="gameOver" class="overlay menu">
   <h1>You Died!</h1>
   <p class="cause" id="deathCause"></p>
@@ -239,12 +249,12 @@
         </div>
         <div class="invStats" id="invStats"></div>
       </div>
-      <h3><span>Inventory</span></h3>
+      <h3><span>Inventory</span><div id="tbar2"></div></h3>
       <div class="grid" id="gridMain"></div>
       <div class="hotbarSep"></div>
       <div class="grid" id="gridHot"></div>
       <div class="hintLine deskOnly">Click to pick up / place · Right-click for half / one · Shift-click to quick-move · Shift-click a recipe to craft many</div>
-      <div class="hintLine touchOnly">Tap an item to pick it up, tap a slot to put it down · Tap a recipe to craft</div>
+      <div class="hintLine touchOnly">Drag items, or tap one and then a slot · Hold a stack to take half · Tap a recipe to craft</div>
     </div>
     <div class="invCol" id="chestCol" style="display:none">
       <h3><span id="chestTitle">Chest</span></h3>
@@ -260,6 +270,7 @@
   <div class="tbtn" id="tJump" data-key="Space"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></div>
   <div class="tbtn" id="tInv"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg></div>
   <div class="tbtn" id="tChat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></div>
+  <div class="tbtn" id="tView" role="button" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></div>
   <div class="tbtn" id="tPause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></div>
 </div>
 <div id="held"><img alt=""><span class="n"></span></div>
@@ -281,12 +292,15 @@
 <script src="js/mobs3d.js"></script>
 <script src="js/shaders3d.js"></script>
 <script src="js/structures3d.js"></script>
+<script src="js/players3d.js"></script>
 <script src="js/engine3d.js"></script>
 <script src="js/goals3d.js"></script>
 <script src="js/voice3d.js"></script>
 <script src="js/gui3d.js"></script>
 <script src="js/keys3d.js"></script>
 <script src="js/main.js"></script>
+<script src="js/touch.js"></script>
+<script src="js/touchinv.js"></script>
 <script src="js/boot.js"></script>
 </body>
 </html>
