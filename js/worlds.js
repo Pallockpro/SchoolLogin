@@ -91,14 +91,14 @@ function renderWorlds(list) {
 const radio = n => document.querySelector(`#newWorld input[name=${n}]:checked`).value;
 let artSeed = (Math.random() * 1e6) | 0;
 function syncNew() {
-  const k = radio('kind'); $('modeRow').hidden = k !== '3d'; $('kindNote').textContent = k === '3d' ? (radio('mode') === 'creative' ? 'Fly around with every block and nothing to hurt you.' : 'Mine, craft, build, survive the nights and light the Sky Beacon.') : 'Side-on. Explore villages, open the Ancient Portal and beat the Void Dragon.';
+  const k = radio('kind'); $('modeRow').hidden = k !== '3d'; $('kindNote').textContent = k === '3d' ? (radio('mode') === 'creative' ? 'Fly around with every block and nothing to hurt you.' : 'Mine, craft, build, survive the nights and beat the Ender Dragon.') : 'Side-on. Explore villages, open the Ancient Portal and beat the Void Dragon.';
   worldArt($('art2'), '2d', artSeed); worldArt($('art3'), '3d', artSeed + 1);
 }
 function createWorld() {
   const kind = radio('kind'); if (kind === '3d' && !GAME3D) { $('kindNote').textContent = 'This browser cannot run 3D worlds (WebGL 2 is missing). Try a 2D world instead.'; return; }
   const name = tidyName($('nwName').value) || $('nwName').placeholder;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser not to clear worlds when space runs low
-  launch({ id: Date.now().toString(36) + (Math.random() * 1e6 | 0).toString(36), name, kind, mode: kind === '3d' ? radio('mode') : 'survival', seed: seedOf($('nwSeed').value), gen: 2, created: Date.now(), played: Date.now(), day: 1 }, null);
+  launch({ id: Date.now().toString(36) + (Math.random() * 1e6 | 0).toString(36), name, kind, mode: kind === '3d' ? radio('mode') : 'survival', seed: seedOf($('nwSeed').value), gen: 3, created: Date.now(), played: Date.now(), day: 1 }, null);
 }
 async function playWorld(w) {
   if (w.kind === '3d' && !GAME3D) { $('saveNote').textContent = 'This browser cannot run 3D worlds (WebGL 2 is missing).'; return; }
@@ -106,7 +106,7 @@ async function playWorld(w) {
   if (!data) { $('saveNote').textContent = `“${w.name}” could not be opened.`; return; } launch(w, data);
 }
 let launching = false;
-const TIPS = ['Monsters stay away from bright places. Torches keep a home safe.', 'Hold right click to eat. A full stomach heals you over time.', 'Press V to see yourself from behind or in front.', 'Press G to see all of your goals.', 'Boomcaps only light their fuse when they can see you. Walls work!', 'Middle click picks the block you are looking at.', 'Sleep in a bedroll to skip the night.', 'Iron needs a stone pickaxe. Diamonds need an iron one.', 'The blue pillar of light always marks the Sky Beacon.', 'Too slow? Try Fancy or Fast graphics in Options.'];
+const TIPS = ['Monsters stay away from bright places. Torches keep a home safe.', 'Hold right click to eat. A full stomach heals you over time.', 'Press V to see yourself from behind or in front.', 'Press G to see all of your goals.', 'Boomcaps only light their fuse when they can see you. Walls work!', 'Middle click picks the block you are looking at.', 'Sleep in a bedroll to skip the night.', 'Iron needs a stone pickaxe. Diamonds need an iron one.', 'Ender Walkers only fight you when you look them in the eye.', 'Too slow? Try Fancy or Fast graphics in Options.'];
 function launch(meta, data) {
   if (launching) return; launching = true; initAudio(); hideAll(); document.activeElement && document.activeElement.blur(); VOICE3.hush(); const d3 = meta.kind === '3d', fade = $('fade'), L0 = $('loading');
   if (d3) { $('loadName').textContent = meta.name; $('loadWhat').textContent = meta.remote ? 'Joining the world' : data ? 'Opening your world' : 'Building terrain'; $('loadBar').style.width = '0'; $('loadTip').textContent = TIPS[Math.random() * TIPS.length | 0]; L0.classList.remove('bye'); L0.classList.add('show'); GAME3D.lock(); }
@@ -121,7 +121,7 @@ function launch(meta, data) {
 // called every frame while a 3D world is loading
 function loadTick(dt) {
   G.loadT += dt; const f = GAME3D.loaded(); $('loadBar').style.width = Math.round(f * 100) + '%'; if (f < .995 && G.loadT < 40) return; GAME3D.begin(); const L0 = $('loading'); L0.classList.add('bye'); setTimeout(() => L0.classList.remove('show', 'bye'), 450); saveNow(); if (!G.remote && NET.hostNext) NET.open().then(NET.chip).catch(e => say(e.message, 'bad'));
-  if (G.fresh && !G.creative && GOALS3.skipWanted()) { GOALS3.skip(true); GAME3D.lock(); } else if (G.fresh && !G.creative) { STATE = 'paused'; GAME3D.unlock(); $('introPics').innerHTML = `<img src="${iconURL(I.SHARD)}" alt=""><img src="${iconURL(T.BEACON)}" alt=""><img src="${iconURL(I.SHARD)}" alt="">`; $('intro').classList.add('show'); VOICE3.say('intro', true); } else { GAME3D.lock(); if (G.fresh) VOICE3.say('creative'); }
+  if (G.fresh && !G.creative && GOALS3.skipWanted()) { GOALS3.skip(true); GAME3D.lock(); } else if (G.fresh && !G.creative) { STATE = 'paused'; GAME3D.unlock(); $('introPics').innerHTML = `<img src="${iconURL(I.EYE)}" alt=""><img src="${iconURL(T.EGG)}" alt=""><img src="${iconURL(I.EYE)}" alt="">`; $('intro').classList.add('show'); VOICE3.say('intro', true); } else { GAME3D.lock(); if (G.fresh) VOICE3.say('creative'); }
 }
 async function leaveWorld() { if (G && G.is3D) GAME3D.unlock(); VOICE3.hush(); await saveNow(); NET.close(); CUR = null; if (GAME3D) GAME3D.stop(); document.body.classList.remove('mode3d'); $('pops').textContent = ''; enterTitle(); NET.chip(); }
 
@@ -132,7 +132,7 @@ let backTo = 'titleScreen';
 function showMenu(id, from) { backTo = from; hideAll(); $(id).classList.add('show'); if (id === 'settings') syncSettings(); if (id === 'howTo') howTab(from === 'pause' && !G.is3D ? '2d' : '3d'); }
 function menuBack() {
   const on = id => $(id).classList.contains('show');
-  if (on('account')) return; if (on('skin')) { $('skinDone').click(); return; } if (on('multi')) { $('mBack').click(); return; }
+  if (on('credits')) { CREDITS.finish(); return; } if (on('account')) return; if (on('skin')) { $('skinDone').click(); return; } if (on('multi')) { $('mBack').click(); return; }
   if (on('binds')) { KEYS3.stop(); hideAll(); $('settings').classList.add('show'); return; } if (on('goals3')) { GOALS3.hide(); return; } if (on('intro')) { $('btnIntro').click(); return; }
   if (on('howTo') || on('settings')) { hideAll(); $(backTo).classList.add('show'); } else if (on('worlds')) { hideAll(); $('titleScreen').classList.add('show'); } else if (STATE === 'paused') resumeGame();
 }

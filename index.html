@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Chase's Crafting</title>
-<meta name="claude:search" content="A blocky mining, crafting and building game that runs in the browser. Make named worlds in side-on 2D or full first-person 3D, gather wood and ore, craft tools, survive the night, find ruin towers and light the Sky Beacon. Colourful chunky pixel look. Survival sandbox, voxel game, creative building.">
+<meta name="claude:search" content="A blocky mining, crafting and building game that runs in the browser. Make named worlds in side-on 2D or full first-person 3D, gather wood and ore, craft tools, survive the night, find ruin towers and beat the Ender Dragon. Colourful chunky pixel look. Survival sandbox, voxel game, creative building.">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/blocks.css">
 </head>
@@ -168,8 +168,9 @@
           <li>The game always shows <b>one goal</b> in the top left corner, with how to do it.</li>
           <li><b>Getting Started:</b> chop a tree, build a crafting table and make a pickaxe.</li>
           <li><b>Getting Stronger:</b> find coal and iron, and make it through a night. Monsters hate light.</li>
-          <li><b>The Sky Beacon:</b> follow the golden light to 3 ruin towers. Each hides a <b>Star Shard</b>.</li>
-          <li>Bring the shards home and light the <b>Sky Beacon</b>.</li>
+          <li><b>The End:</b> follow the golden light to 3 ruin towers. Each hides an <b>Ender Eye</b>.</li>
+          <li>Climb down under the ruin with the violet light and put the eyes into the <b>End portal</b>.</li>
+          <li>Jump in, shoot the crystals, beat the <b>Ender Dragon</b>, and jump into the portal it leaves behind.</li>
         </ol>
       </div>
     </div>
@@ -234,20 +235,22 @@
 <div id="intro" class="overlay menu"><div class="pan card">
   <h3>Your quest</h3>
   <div class="shards" id="introPics"></div>
-  <p>The Sky Beacon has gone dark. Its three <b>Star Shards</b> are hidden in ruin towers across this land.</p>
-  <p>Get tools, get strong, find the shards, and <b>light the beacon again</b>.</p>
+  <p>Deep under an old ruin there is a portal to <b>the End</b>. Three <b>Ender Eyes</b> open it. They are hidden in ruin towers across this land.</p>
+  <p>Get tools, get strong, find the eyes, and <b>beat the Ender Dragon</b>.</p>
   <p class="soft">Your next step is always in the top left corner.</p>
   <button class="bt" id="btnIntro">Let's go!</button>
   <button class="bt" id="btnSkip">Skip the tutorial</button>
 </div></div>
 
 <div id="finale" class="overlay menu"><div class="pan card">
-  <h3>You lit the Sky Beacon!</h3>
-  <p>The light is back, and this land is yours. Thanks for playing!</p>
+  <h3>You beat the Ender Dragon!</h3>
+  <p>You are back home, and this land is yours. Thanks for playing!</p>
   <p class="soft" id="finStats"></p>
   <button class="bt" id="btnKeep">Keep Playing</button>
   <button class="bt" id="btnFinQuit">Save and Quit to Title</button>
 </div></div>
+
+<div id="credits" class="overlay" role="dialog" aria-label="Credits"><div id="crRoll"></div><p id="crLast"></p><button class="bt" id="crSkip" type="button">Skip</button></div>
 
 <div id="goals3" class="overlay menu"><div class="pan gwin">
   <h3>Goals</h3><button class="x" id="goalsX" type="button" aria-label="Close">✕</button>
@@ -348,11 +351,13 @@
 <script src="js/mobs3d.js"></script>
 <script src="js/shaders3d.js"></script>
 <script src="js/structures3d.js"></script>
+<script src="js/end3d.js"></script>
 <script src="js/players3d.js"></script>
 <script src="js/share3d.js"></script>
 <script src="js/engine3d.js"></script>
 <script src="js/goals3d.js"></script>
 <script src="js/voice3d.js"></script>
+<script src="js/credits3d.js"></script>
 <script src="js/gui3d.js"></script>
 <script src="js/keys3d.js"></script>
 <script src="js/main.js"></script>

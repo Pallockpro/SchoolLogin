@@ -26,7 +26,7 @@ const at = (x, z) => { const c = column(x, z); col.h = c.h; col.b = c.b; return 
 function one(kind, rx, rz) {
   const key = kind + rx + ',' + rz, M = W.structs; if (M.has(key)) return M.get(key); const K = KINDS[kind], s = W.seed + K.salt; let out = null; M.set(key, null);
   if (!K.odds || hash2(rx, rz, s + 5) < K.odds) for (let t = 0; t < (K.tries || 1) && !out; t++) {
-    const n = K.sp - K.sep, x = (rx * K.sp + (hash2(rx, rz, s + t * 7) * n | 0)) * 16 + 8, z = (rz * K.sp + (hash2(rx, rz, s + t * 7 + 1) * n | 0)) * 16 + 8, c = at(x, z), h = c.h; if (!K.in.includes(c.b) || h <= SEA + 1 || h > 68) continue; if (Math.hypot(x - W.beacon.x, z - W.beacon.z) < K.r + (kind === 'dungeon' ? 26 : 56)) continue;
+    const n = K.sp - K.sep, x = (rx * K.sp + (hash2(rx, rz, s + t * 7) * n | 0)) * 16 + 8, z = (rz * K.sp + (hash2(rx, rz, s + t * 7 + 1) * n | 0)) * 16 + 8, c = at(x, z), h = c.h; if (!K.in.includes(c.b) || h <= SEA + 1 || h > 68) continue; if (Math.hypot(x - W.hub.x, z - W.hub.z) < K.r + (kind === 'dungeon' ? 26 : 56)) continue;
     let lo = h, hi = h; const q = Math.min(K.r, 16); for (const [a, b] of [[q, 0], [-q, 0], [0, q], [0, -q], [q >> 1, q >> 1], [-q >> 1, -q >> 1]]) { const g = H0(x + a, z + b); lo = Math.min(lo, g); hi = Math.max(hi, g); } if (hi - lo > K.flat || lo <= SEA + 1) continue;
     const me = { kind, x, z, y: h, b: at(x, z).b, r: K.r, rot: hash2(rx, rz, s + 9) * 4 | 0, boxes: [] }; let clash = false; if (!K.under) for (const o of ORDER) { if (o === kind) break; for (const e of near(o, x, z, K.r + KINDS[o].r + 12)) if (Math.hypot(e.x - x, e.z - z) < K.r + e.r + 12) clash = true; } if (clash) continue; plan(me); out = me;
   } M.set(key, out); return out;
@@ -97,7 +97,7 @@ BUILD.village = (s, c) => {
 const folk = s => s.plots.flatMap(q => q.kind === 'pen' ? [['cow', q], ['sheep', q], ['pig', q]] : q.kind === 'farm' ? [['chicken', q]] : [['settler', q]]).map(([t, q]) => { const [x, z] = s.flip ? [s.x - q.side * (q.kind === 'pen' ? 9 : 3), s.z + q.x] : [s.x + q.x, s.z + q.side * (q.kind === 'pen' ? 9 : 3)]; return [t, x + .5, z + .5]; });
 
 // ---------------------------------------------------------------------
-//  Ruin tower: the quest. A Star Shard waits in the chest at the top.
+//  Ruin tower: the quest. An Ender Eye waits in the chest at the top.
 // ---------------------------------------------------------------------
 const towerTop = 12;
 BUILD.tower = (s, c) => {
@@ -111,8 +111,8 @@ BUILD.tower = (s, c) => {
   for (let i = -3; i <= 3; i++) for (const [x, z] of [[i, -3], [i, 3], [-3, i], [3, i]]) if (ring(x, z)) Q.set(x, h + 1, z, (i & 1) === 0 ? T.BRICK : stair(4, z === -3 ? 0 : z === 3 ? 2 : x === -3 ? 3 : 1));
   Q.chest(0, h, -1, T.CHEST, 'tower'); Q.set(2, h, -2, T.LANTERN); Q.set(-2, h, -2, T.LANTERN); Q.set(-2, 1, -2, T.LANTERN); Q.set(2, 1, 1, T.BEDROLL); Q.chest(-2, 6, 0, T.CHEST1 + 2, 'ruin'); for (let i = 0; i < 7; i++) { const x = (R() * 9 | 0) - 4, z = R() < .5 ? -5 : 5; Q.soft(x, 0, z, wall()); if (R() < .4) Q.soft(x, 1, z, T.COBBLE); }
 };
-// the exact chest that holds the shard
-const shardChest = s => { let x = 0, z = -1; for (let i = 0; i < s.rot; i++) [x, z] = [-z, x]; return (s.x + x) + ',' + (s.y + towerTop) + ',' + (s.z + z); };
+// the exact chest that holds the eye
+const eyeChest = s => { let x = 0, z = -1; for (let i = 0; i < s.rot; i++) [x, z] = [-z, x]; return (s.x + x) + ',' + (s.y + towerTop) + ',' + (s.z + z); };
 
 BUILD.temple = (s, c) => {
   const Q = pen(c, s.x, s.y, s.z, s.rot); Q.base(-10, -10, 10, 10, 14, T.SANDSTONE, 6); for (let k = 0; k < 9; k++) Q.box(-9 + k, k, -9 + k, 9 - k, k, 9 - k, (x, y, z) => { const e = Math.max(Math.abs(x), Math.abs(z)); if (e < 9 - k && y > 0 && e < 6 && y < 6) return 0; if (e === 9 - k && k) return Math.abs(x) === e && Math.abs(z) === e ? slab(5) : stair(5, z === -e ? 0 : z === e ? 2 : x === -e ? 3 : 1); return (x + z) % 5 === 0 && y ? T.SMOOTH : T.SANDSTONE; });
@@ -141,6 +141,37 @@ BUILD.mine = (s, c) => {
   const tunnel = (x0, z0, dx, dz, len) => { for (let i = 0; i <= len; i++) for (let k = -1; k <= 1; k++) for (let y = 0; y < 3; y++) { const x = x0 + dx * i + dz * k, z = z0 + dz * i + dx * k; if (!x && z === 1) continue; if (!x && !z) { if (y) continue; } else P(x, y, z, 0); if (y === 0) P(x, -1, z, (i * 7 + k) % 5 ? T.SPLANKS : T.GRAVEL, true); } for (let i = 3; i < len; i += 5) { for (const k of [-1, 1]) for (let y = 0; y < 2; y++) P(x0 + dx * i + dz * k, y, z0 + dz * i + dx * k, T.SFENCE); for (let k = -1; k <= 1; k++) P(x0 + dx * i + dz * k, 2, z0 + dz * i + dx * k, T.SPLANKS); if (i % 10 === 3) P(x0 + dx * (i + 1), 2, z0 + dz * (i + 1), T.LANTERN); } };
   const L1 = 26 + R() * 14 | 0, L2 = 26 + R() * 14 | 0; tunnel(-L1, 0, 1, 0, L1 * 2 > 78 ? 78 : L1 * 2); tunnel(0, -L2 + 0, 0, 1, L2 - 1); for (const b of [-18, 14, 22]) if (R() < .8 && Math.abs(b) < L1) tunnel(b, 1, 0, 1, 12 + R() * 14 | 0); c.chest(s.x - L1 + 1, y0, s.z + 1, T.CHEST1 + 2, 'mine'); if (R() < .7) c.chest(s.x + 1, y0, s.z - L2 + 1, T.CHEST, 'mine'); c.put(s.x + 14, y0, s.z - 1, T.TABLE);
 };
+// The stronghold: one in every world, at a spot the seed picks. A ruin marks the way down; the End portal waits in the
+// deepest room, with nine eyes in place and three frames empty. The eyes for those are in the ruin towers.
+function strong() {
+  const s0 = W.seed + 5077, a0 = hash2(3, 7, s0) * TAU; let me = null;
+  for (let i = 0; i < 500 && !me; i++) {
+    const a = a0 + i * 2.39996, r = 230 + hash2(i, 1, s0) * 270 + i, x = Math.round(W.hub.x + Math.cos(a) * r), z = Math.round(W.hub.z + Math.sin(a) * r), c = at(x, z), b = c.b, h = c.h; if (b === OCEAN || h <= SEA + 2 || h > 62) continue;
+    if ([[6, 0], [-6, 0], [0, 6], [0, -6]].some(([u, v]) => Math.abs(H0(x + u, z + v) - h) > 3)) continue; if (W.gen > 1 && ORDER.some(k => k !== 'dungeon' && near(k, x, z, KINDS[k].r + 36).length)) continue; me = { x, z, y: h };
+  }
+  if (!me) { const x = W.hub.x + 240, z = W.hub.z; me = { x, z, y: Math.max(H0(x, z), SEA + 2) }; }
+  const { x, z, y } = me, rot = hash2(5, 9, s0) * 4 | 0, low = clamp(y - 25, 11, 20), cell = (u, v) => { for (let i = 0; i < rot; i++) [u, v] = [-v, u]; return [x + u, z + v]; };
+  const frames = [], cells = []; for (let i = -1; i <= 1; i++) { for (const [u, v] of [[i, 19], [i, 23], [-2, 21 + i], [2, 21 + i]]) frames.push(cell(u, v)); for (let j = -1; j <= 1; j++) cells.push(cell(i, 21 + j)); }
+  const R = mulberry32(s0), empty = new Set(); while (empty.size < 3) empty.add(R() * 12 | 0); const [cx, cz] = cell(0, 21), [ax, az] = cell(0, 15), [bx, bz] = cell(0, 16);
+  return Object.assign(me, { kind: 'strong', rot, low, r: 34, boxes: [[x - 7, z - 7, x + 7, z + 7]], frames, cells, empty, cx, cz, cy: low + 1, from: { x: ax + .5, y: low + .02, z: az + .5, yaw: Math.atan2(ax - bx, az - bz) } });
+}
+BUILD.strong = (s, c) => {
+  const R = mulberry32(W.seed + 6011), mix = () => { const v = R(); return v < .14 ? T.MOSSY : v < .34 ? T.CRACKED : T.BRICK; }, P = pen(c, s.x, s.low, s.z, s.rot);
+  const room = (x0, z0, x1, z1, h) => P.box(x0, -1, z0, x1, h, z1, (x, y, z) => { const m = mix(); return x === x0 || x === x1 || z === z0 || z === z1 || y === -1 || y === h ? m : 0; }), door = (x0, z0, x1, z1) => P.box(x0, 0, z0, x1, 2, z1, 0);
+  room(-3, -4, 3, 4, 4); room(-2, 4, 2, 13, 4); room(-8, 13, 8, 29, 8); room(-12, -4, -3, 4, 5); room(3, -4, 11, 4, 4);
+  // library on one side, store room with cells on the other
+  P.box(-11, 0, -3, -11, 3, 3, (x, y) => y === 3 ? T.PLANKS : T.BOOKSHELF); for (const z of [-3, 3]) P.box(-10, 0, z, -5, 2, z, (x, y) => x % 3 === 0 ? T.LOG : T.BOOKSHELF); P.box(-8, 0, -1, -8, 1, 1, T.BOOKSHELF); P.chest(-10, 0, 0, T.CHEST1 + 2, 'strong'); P.set(-5, 0, 0, T.TABLE); P.set(-8, 2, 0, T.LANTERN); P.set(-4, 4, 0, T.LANTERN);
+  P.box(6, 0, -3, 6, 3, 3, (x, y, z) => Math.abs(z) === 0 ? T.BRICK : T.PANE); P.set(6, 0, 2, 0); P.set(6, 1, 2, 0); P.set(6, 0, -2, 0); P.set(6, 1, -2, 0); P.box(7, 0, 0, 10, 3, 0, mix); P.chest(10, 0, -2, T.CHEST1, 'strong'); P.set(10, 0, 2, T.FURNACE); P.set(8, 0, 3, T.HAY); P.set(5, 3, 0, T.LANTERN);
+  door(-3, -1, -3, 1); door(3, -1, 3, 1); door(-1, 4, 1, 4); door(-1, 13, 1, 13); for (const z of [7, 10]) for (const x of [-2, 2]) P.set(x, 2, z, T.LANTERN); P.set(-2, 3, 3, T.LANTERN);
+  // the portal room
+  for (const x of [-6, 6]) for (const z of [15, 21, 27]) { P.box(x, 0, z, x, 7, z, (a, y) => y === 0 || y === 7 ? T.SMOOTH : mix()); P.set(x + (x < 0 ? 1 : -1), 5, z, T.LANTERN); }
+  P.box(-3, 0, 18, 3, 0, 24, (x, y, z) => Math.max(Math.abs(x), Math.abs(z - 21)) < 2 ? T.OBSIDIAN : mix()); for (let x = -1; x <= 1; x++) P.set(x, 0, 17, stair(4, 0)); for (const [x, z] of [[-3, 18], [3, 18], [-3, 24], [3, 24]]) { P.set(x, 1, z, T.SFENCE); P.set(x, 2, z, T.LANTERN); }
+  s.frames.forEach(([x, z], i) => c.put(x, s.cy, z, s.empty.has(i) ? T.FRAME : T.FRAME_EYE)); P.chest(-7, 0, 28, T.CHEST1 + 1, 'strong'); P.box(-2, 0, 28, 2, 3, 28, (x, y) => Math.abs(x) === 2 || y === 3 ? T.SMOOTH : T.BOOKSHELF);
+  // the way down, and the ruin around it
+  const top = s.y - s.low, bio = at(s.x, s.z).b, dirt = bio === DESERT ? T.SAND : bio === SNOW ? T.SNOWGRASS : T.GRASS, Q = pen(c, s.x, s.y, s.z, s.rot); Q.base(-5, -5, 5, 5, 7, T.COBBLE, 3); Q.box(-5, 0, -5, 5, 0, 5, (x, y, z) => { const v = R(), e = Math.max(Math.abs(x), Math.abs(z)); return e === 5 && v < .4 ? dirt : v < .5 ? T.MOSSY : v < .75 ? T.CRACKED : T.SMOOTH; });
+  for (let y = 4; y <= top; y++) for (let x = -1; x <= 1; x++) for (let z = -4; z <= -2; z++) P.set(x, y, z, x === 0 && z === -3 ? 0 : mix()); for (let y = 0; y <= top; y++) P.set(0, y, -3, T.LADDER); P.set(0, top, -2, slab(4));
+  for (const [x, z, h] of [[-5, -5, 5], [5, -5, 3], [-5, 5, 2], [5, 5, 6]]) { Q.box(x, 1, z, x, h, z, mix); if (h > 4) Q.set(x, h + 1, z, T.LANTERN); } Q.box(-4, 5, -5, -2, 5, -5, slab(4)); for (let i = 0; i < 9; i++) { const x = (R() * 9 | 0) - 4, z = (R() * 5 | 0); Q.set(x, 1, z, R() < .5 ? T.MOSSY : slab(3)); }
+};
 const roomY = s => { const R = rnd(s); return 10 + (R() * Math.max(1, Math.min(22, s.y - 22)) | 0); };
 BUILD.dungeon = (s, c) => { const R = rnd(s), y0 = roomY(s), P = (x, y, z, id) => c.put(s.x + x, y0 + y, s.z + z, id); R(); for (let y = -1; y <= 4; y++) for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) { const e = Math.max(Math.abs(x), Math.abs(z)) === 4 || y === -1 || y === 4; P(x, y, z, e ? (R() < .45 ? T.MOSSY : T.COBBLE) : 0); } for (let y = 0; y < 2; y++) P(4, y, 0, 0); c.chest(s.x - 3, y0, s.z, T.CHEST1 + 2, 'dungeon'); if (R() < .6) c.chest(s.x, y0, s.z + 3, T.CHEST1 + 1, 'dungeon'); P(0, 0, 0, T.CRACKED); P(0, 1, 0, slab(4)); };
 
@@ -158,9 +189,10 @@ const LOOT = {
   circle: [[I.GOLD, 1, 4], [I.SEEDS, 2, 6], [I.GAPPLE, 1, 1, .5], [I.DIAMOND, 1, 1, .3], [T.LAMP, 1, 3, .6]],
   camp: [[I.COOKED, 1, 3], [T.TORCH, 4, 8], [I.SPICK, 1, 1, .5], [I.SAXE, 1, 1, .4], [I.BOAT, 1, 1, .4], [I.STRING, 1, 4, .5]],
   mine: [[I.COAL, 4, 12], [I.IRON, 2, 6], [T.TORCH, 6, 14], [I.GOLD, 1, 4, .5], [I.DIAMOND, 1, 2, .3], [I.IPICK, 1, 1, .3], [I.BREAD, 1, 3, .6], [T.LANTERN, 2, 5, .4]],
+  strong: [[I.ARROW, 10, 24], [I.BREAD, 2, 5], [I.IRON, 3, 8], [I.BOW, 1, 1, .5], [I.DIAMOND, 1, 3, .7], [I.GAPPLE, 1, 2, .7], [I.GOLD, 2, 6, .6], [T.TORCH, 6, 14, .7], [I.IRONSET + 1, 1, 1, .35], [I.DSWORD, 1, 1, .15]],
   dungeon: [[I.IRON, 1, 4], [I.STRING, 1, 4], [I.BREAD, 1, 2, .6], [I.GOLD, 1, 4, .5], [I.GAPPLE, 1, 1, .25], [I.DIAMOND, 1, 1, .2], [I.IRONSET + 2, 1, 1, .2]],
 };
-function fill(kind, seed) { const R = mulberry32(seed), sl = new Array(27).fill(null); if (kind === 'tower') sl[13] = newSlot(I.SHARD, 1); for (const [id, a, b, odds = 1] of LOOT[kind]) { if (R() > odds) continue; let i = R() * 27 | 0, k = 0; while (sl[i] && k++ < 27) i = (i + 1) % 27; if (!sl[i]) sl[i] = newSlot(id, a + (R() * (b - a + 1) | 0)); } return sl; }
+function fill(kind, seed) { const R = mulberry32(seed), sl = new Array(27).fill(null); if (kind === 'tower') sl[13] = newSlot(I.EYE, 1); for (const [id, a, b, odds = 1] of LOOT[kind]) { if (R() > odds) continue; let i = R() * 27 | 0, k = 0; while (sl[i] && k++ < 27) i = (i + 1) % 27; if (!sl[i]) sl[i] = newSlot(id, a + (R() * (b - a + 1) | 0)); } return sl; }
 const NAMES = { village: 'Village', tower: 'Ruin tower', temple: 'Desert temple', igloo: 'Igloo', cabin: 'Cabin', circle: 'Stone circle', camp: 'Camp', mine: 'Old mine', dungeon: 'Dungeon' };
-return { KINDS, NAMES, bind, near, touching, covers, build: (s, c) => BUILD[s.kind](s, c), fill, shardChest, towerTop, folk, mineY, roomY };
+return { KINDS, NAMES, bind, near, touching, covers, build: (s, c) => BUILD[s.kind](s, c), fill, eyeChest, strong, towerTop, folk, mineY, roomY };
 })();

@@ -13,12 +13,13 @@ const need = (v, msg) => { if (v === undefined || v === null || v === '' || Numb
 // a coordinate: 12, or ~ / ~5 relative to where you stand
 const coord = (t, cur) => { need(t, 'Missing a coordinate.'); const v = t[0] === '~' ? cur + (+t.slice(1) || 0) : +t; if (!Number.isFinite(v)) throw new CmdError(`“${t}” is not a coordinate.`); return clamp(v, -1e6, 1e6); };
 const setMode = c => { G.creative = c; if (CUR) CUR.mode = c ? 'creative' : 'survival'; const p = G.player; if (!c) { p.fly = false; p.noFall = true; } if (cursorSlot) cursorSlot = null; };
-// places /tp knows by name. The End portal only exists in 2D worlds; in 3D the Sky Beacon is what finishes the quest.
-const SPOTS = () => G.is3D ? ['village', 'portal', 'spawn', ...GAME3D.PLACES.filter(w => w !== 'village')] : ['portal', 'village', 'spawn'];
+// places /tp knows by name
+const SPOTS = () => G.is3D ? ['portal', 'end', 'village', 'spawn', ...GAME3D.PLACES.filter(w => w !== 'village' && w !== 'portal')] : ['portal', 'village', 'spawn'];
 function goTo(w) {
   if (!G.is3D) return goTo2(w); if (w === 'spawn') { const s = G.world.home; GAME3D.tp(s.x, s.y, s.z); return 'Welcome back to spawn.'; }
-  const r = GAME3D.locate(w === 'portal' ? 'beacon' : w); if (!r) throw new CmdError(`There is no ${w} anywhere near here.`); GAME3D.tp(r.x + .5, r.y, r.z + .5);
-  return w === 'portal' ? '3D worlds have no End portal. This is the Sky Beacon, which finishes the quest here.' : `Teleported to the nearest ${r.n.toLowerCase()}, ${r.d} blocks away.`;
+  if (w === 'end') { const q = END3.GATE; GAME3D.tp(q.x, q.y, q.z); G.player.yaw = q.yaw; return 'Welcome to the End.'; } if (END3.inside(G.player) && w !== 'portal') throw new CmdError('First leave the End, for example with /spawn.');
+  const r = GAME3D.locate(w); if (!r) throw new CmdError(`There is no ${w} anywhere near here.`); GAME3D.tp(r.x + .5, r.y + (w === 'portal' ? .02 : 0), r.z + .5); if (r.yaw !== undefined) { G.player.yaw = r.yaw; G.player.pitch = -.15; }
+  return w === 'portal' ? `This is the End portal. ${G.eyes >= 3 ? 'It is open, jump in!' : `It needs ${3 - G.eyes} more Ender Eye${G.eyes === 2 ? '' : 's'}.`}` : `Teleported to the nearest ${r.n.toLowerCase()}, ${r.d} blocks away.`;
 }
 function goTo2(w) {
   if (G.dim !== 'over') throw new CmdError('That does not work in the End.'); const p = G.player, W = G.world; let to = { x: W.spawnX - p.w / 2, y: W.spawnY }, text = 'Welcome back to spawn.';
@@ -30,7 +31,7 @@ function goTo2(w) {
   }
   Object.assign(p, { x: to.x, y: to.y, vx: 0, vy: 0, fallStart: to.y, invul: Math.max(p.invul || 0, 1) }); G.cam = { x: p.cx - VIEW.tw / 2, y: p.cy - VIEW.th / 2 }; return text;
 }
-const FLAT = ['tp', 'village', 'portal', 'spawn', 'help'], usable = () => Object.keys(COMMANDS).filter(k => G.is3D || FLAT.includes(k));
+const FLAT = ['tp', 'village', 'portal', 'spawn', 'kill', 'help'], usable = () => Object.keys(COMMANDS).filter(k => G.is3D || FLAT.includes(k));
 const COMMANDS = {
   kick: { use: '<player>', d: 'Remove a player from your world', args: () => [[...PLAYERS3.list].map(o => o.name)], run([n]) { const o = [...PLAYERS3.list].find(q => q.name.toLowerCase() === String(n || '').toLowerCase()); if (SHARE.role !== 'host' || !o) throw new CmdError('There is no player with that name here.'); NET.post({ t: 'kick', id: o.id }); return `Removed ${o.name}.`; } },
   help: { use: '[command]', d: 'List the commands', args: () => [usable()], run([c]) { if (c && usable().includes(c)) return [`/${c} ${COMMANDS[c].use}`, COMMANDS[c].d]; return usable().map(k => `/${k} ${COMMANDS[k].use} — ${COMMANDS[k].d}`); } },
@@ -40,12 +41,14 @@ const COMMANDS = {
   time: { use: 'set <day|noon|night|midnight>', d: 'Change the time of day', args: () => [['set'], Object.keys(TIMES)], run(a) { const t = (a[0] === 'set' ? a[1] : a[0]) || ''; if (!(t in TIMES)) throw new CmdError('Use /time set day, noon, sunset, night, midnight or sunrise.'); G.time = TIMES[t]; return `Time set to ${t}.`; } },
   tp: { get use() { return G && !G.is3D ? '<portal|village|spawn>' : '<x> <y> <z>, <player> or <place>'; }, d: 'Teleport to a place', args: () => [[...(G.is3D ? [...PLAYERS3.list].map(o => o.name) : []), ...SPOTS()]], run(a) { const w = (a[0] || '').toLowerCase(); if (!G.is3D) { if (!SPOTS().includes(w)) throw new CmdError('Use /tp portal, /tp village or /tp spawn.'); return goTo(w); } if (a.length === 1) { const o = [...PLAYERS3.list].find(q => q.seen && q.name.toLowerCase() === w); if (!o && SPOTS().includes(w)) return goTo(w); if (!o) throw new CmdError(`There is no player or place called “${a[0]}”. Places: ${SPOTS().join(', ')}.`); GAME3D.tp(o.x, o.y, o.z); return `Teleported to ${o.name}.`; } const p = G.player, x = coord(a[0], p.x), y = coord(a[1], p.y), z = coord(a[2], p.z); GAME3D.tp(x, y, z); return `Teleported to ${x.toFixed(0)} ${y.toFixed(0)} ${z.toFixed(0)}.`; } },
   village: { use: '', d: 'Teleport to the nearest village', args: () => [], run: () => goTo('village') },
-  portal: { use: '', d: 'Teleport to the End portal (3D: the Sky Beacon)', args: () => [], run: () => goTo('portal') },
+  portal: { use: '', d: 'Teleport to the End portal', args: () => [], run: () => goTo('portal') },
   spawn: { use: '', d: 'Go back to where you started', args: () => [], run: () => goTo('spawn') },
   locate: { use: '<place>', d: 'Find a landmark', args: () => [GAME3D.PLACES], run([w]) { w = (w || 'tower').toLowerCase(); if (!GAME3D.PLACES.includes(w)) throw new CmdError(`Places: ${GAME3D.PLACES.join(', ')}.`); const r = GAME3D.locate(w); if (!r) throw new CmdError('There is none anywhere near here.'); return `${r.n}: ${r.x} ${r.y} ${r.z} (${r.d} blocks away). Go there with /tp ${r.x} ${r.y} ${r.z}`; } },
   summon: { use: '<creature> [amount]', d: 'Call a creature', args: () => [mobKinds()], run([t, n]) { t = slug(t || ''); if (!mobKinds().includes(t)) throw new CmdError(`Creatures: ${mobKinds().join(', ')}.`); n = clamp(parseInt(n) || 1, 1, 20); GAME3D.summon(t, n); return `Summoned ${n} × ${t}.`; } },
   setblock: { use: '<x> <y> <z> <block>', d: 'Place a block anywhere nearby', args: () => [[], [], [], ['air', ...ITEM.filter(i => i && i.kind === 'block').map(i => slug(i.n))]], run(a) { const p = G.player, at = [p.x, p.y, p.z], c = [0, 1, 2].map(i => Math.floor(coord(a[i], at[i]))), nm = slug(a.slice(3).join('_')); need(nm, 'Which block? Try /setblock ~ ~3 ~ glow_lamp.'); let id = 0; if (nm !== 'air') { const it = findItem(nm); if (!it || it.kind !== 'block') throw new CmdError(`“${nm}” is not a block.`); id = it.place; } if (!GAME3D.command.set(...c, id)) throw new CmdError('That spot is out of range.'); return `Set ${id ? BLOCK[id].n : 'air'} at ${c.join(' ')}.`; } },
-  kill: { use: '[creatures]', d: 'Defeat yourself, or every creature nearby', args: () => [['creatures']], run([w]) { if (w) { let n = 0; for (const m of G.mobs) { m.dead = true; n++; } return `Removed ${n} creature${n === 1 ? '' : 's'}.`; } GAME3D.command.kill(); return 'Ouch.'; } },
+  kill: { get use() { return G && !G.is3D ? 'dragon' : '[dragon|creatures]'; }, d: 'Beat the dragon at once, or every creature nearby, or yourself', args: () => [G.is3D ? ['dragon', 'creatures'] : ['dragon']], run([w]) {
+    if (/^(dragon|boss)$/i.test(w || '')) { if (G.is3D) { if (!END3.slay()) throw new CmdError('The Ender Dragon is already beaten.'); return 'The Ender Dragon is beaten. The portal in the middle of the End is lit.'; } const D = G.dragon; if (!D || D.dead || D.state === 'dying') throw new CmdError('There is no dragon here. It lives in the End.'); D.inv = 0; D.hurt(1e6, 'melee'); return 'The Void Dragon is beaten.'; }
+    if (!G.is3D) throw new CmdError('Use /kill dragon.'); if (w) { let n = 0; for (const m of G.mobs) if (!m.d.own) { m.dead = true; n++; } return `Removed ${n} creature${n === 1 ? '' : 's'}.`; } GAME3D.command.kill(); return 'Ouch.'; } },
   heal: { use: '', d: 'Fill up health and hunger', args: () => [], run() { G.player.hp = 20; G.player.food = 20; return 'You feel great.'; } },
   seed: { use: '', d: 'Show the world seed', args: () => [], run: () => `Seed: ${G.seed}` },
 };

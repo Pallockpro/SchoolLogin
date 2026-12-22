@@ -50,10 +50,10 @@ const rra = (c, x, y, w, h, r) => rr(c, x, y, w, h, r, r, r, r);
 const T = { AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, COBBLE: 4, SAND: 5, SANDSTONE: 6, SNOWGRASS: 7, ICE: 8, TRUNK: 9, LEAVES: 10, PLANKS: 11, LOG: 12,
   COAL_ORE: 13, IRON_ORE: 14, GOLD_ORE: 15, DIAMOND_ORE: 16, BEDROCK: 17, GRAVEL: 18, TABLE: 19, FURNACE: 20, CHEST: 21, TORCH: 22, WATER: 23,
   GLASS: 24, OBSIDIAN: 25, FRAME: 26, FRAME_EYE: 27, PORTAL: 28, ENDSTONE: 29, CACTUS: 30, WHEAT: 31, FARMLAND: 32, BOOKSHELF: 33, WOOL: 34,
-  STRUNK: 35, SLEAVES: 36, LADDER: 37, TALLGRASS: 38, FLOWER_R: 39, FLOWER_Y: 40, DEADBUSH: 41, BRICK: 42, SPLANKS: 43, PATH: 44, SNOW: 45, BEACON: 46, LAMP: 47, PLEAVES: 48, BEDROLL: 49 };
+  STRUNK: 35, SLEAVES: 36, LADDER: 37, TALLGRASS: 38, FLOWER_R: 39, FLOWER_Y: 40, DEADBUSH: 41, BRICK: 42, SPLANKS: 43, PATH: 44, SNOW: 45, EGG: 46, LAMP: 47, PLEAVES: 48, BEDROLL: 49 };
 const I = { STICK: 64, COAL: 65, IRON: 66, GOLD: 67, DIAMOND: 68, FLINT: 69, STRING: 70, APPLE: 71, RAW: 72, COOKED: 73, BREAD: 74, WHEATI: 75,
   FLESH: 76, EYE: 77, GAPPLE: 78, ARROW: 79, BOW: 80, WPICK: 81, SPICK: 82, IPICK: 83, DPICK: 84, WSWORD: 85, SSWORD: 86, ISWORD: 87, DSWORD: 88,
-  WAXE: 89, SAXE: 90, IAXE: 91, DAXE: 92, IARMOR: 93, DARMOR: 94, SHARD: 95 };
+  WAXE: 89, SAXE: 90, IAXE: 91, DAXE: 92, IARMOR: 93, DARMOR: 94 };
 
 const BLOCK = [];
 function defB(id, o) {
@@ -108,7 +108,7 @@ defB(T.BRICK, { n: 'Stone Bricks', h: 2, tool: 'pick', tier: 1, c: '#8a8e95', bg
 defB(T.SPLANKS, { n: 'Spruce Planks', h: 2, tool: 'axe', c: '#7d5636', bgc: '#3d2b1b' });
 defB(T.PATH, { n: 'Dirt Path', h: .6, drop: T.DIRT, c: '#8b5a3c', bgc: '#4b3022', item: false });
 defB(T.SNOW, { n: 'Snow Block', h: .4, c: '#f2f6fb', bgc: '#8b94a2' });
-defB(T.BEACON, { n: 'Sky Beacon', unb: true, L: 9, c: '#2b3c6b', item: false });
+defB(T.EGG, { n: 'Dragon Egg', s: false, h: 3, L: 1, c: '#1a0f24', shape: 'egg' });   // 3D worlds only
 defB(T.LAMP, { n: 'Glow Lamp', h: .5, L: 15, c: '#ffd873', bgc: '#8a6a2c' });
 defB(T.PLEAVES, { n: 'Blossom Leaves', s: false, h: .2, drop: 'leaves', c: '#f2a0c0', shape: 'leaf', item: false });
 defB(T.BEDROLL, { n: 'Bedroll', s: false, h: .4, c: '#b84235', shape: 'sprite', base: true });   // 3D worlds only
@@ -126,7 +126,6 @@ for (let i = 0; i < 64; i++) if (BLOCK[i].item) defI(i, { n: BLOCK[i].n, kind: '
 // blocks you can only pick up in creative worlds
 const CREATIVE_ONLY = [T.GRASS, T.STONE, T.SNOWGRASS, T.ICE, T.LEAVES, T.SLEAVES, T.PLEAVES, T.CACTUS, T.FLOWER_R, T.FLOWER_Y, T.TALLGRASS, T.WHEAT, T.PATH, T.COAL_ORE, T.DIAMOND_ORE];
 for (const i of CREATIVE_ONLY) defI(i, { n: BLOCK[i].n, kind: 'block', place: i });
-defI(I.SHARD, { n: 'Star Shard', kind: 'shard', stack: 16 });
 defI(I.STICK, { n: 'Stick' }); defI(I.COAL, { n: 'Coal' }); defI(I.IRON, { n: 'Iron Ingot' }); defI(I.GOLD, { n: 'Gold Ingot' });
 defI(I.DIAMOND, { n: 'Diamond' }); defI(I.FLINT, { n: 'Flint' }); defI(I.STRING, { n: 'String' }); defI(I.WHEATI, { n: 'Wheat' });
 defI(I.APPLE, { n: 'Apple', kind: 'food', food: 4 }); defI(I.RAW, { n: 'Raw Meat', kind: 'food', food: 3 });
@@ -152,7 +151,6 @@ function itemDesc(id) {
   if (it.kind === 'eye') return 'Right-click a Portal Frame in the Ancient Portal';
   if (it.kind === 'bow') return 'Hold right-click to draw, release to fire (needs arrows)';
   if (it.kind === 'block') { const b = BLOCK[it.place]; if (it.place === T.TABLE) return 'Stand near it to craft tools'; if (it.place === T.FURNACE) return 'Stand near it to smelt ores'; if (it.place === T.CHEST) return 'Stores 27 stacks'; if (it.place === T.TORCH) return 'Lights up the dark'; if (it.place === T.LAMP) return 'A bright, cosy light'; if (it.place === T.LADDER) return 'Climb with W / S'; return b.s ? 'Building block' : 'Decoration'; }
-  if (id === I.SHARD) return 'Place 3 in the Sky Beacon near your spawn';
   if (id === T.LAMP) return 'A bright, cosy light';
   if (id === I.WHEATI) return 'Craft 3 into bread';
   if (id === I.COAL) return 'Fuel for smelting · makes torches';
@@ -483,9 +481,6 @@ function matIcon(c, id) {
       circ(.5, .5, .36, 'rgba(45,212,191,.25)'); circ(.5, .5, .3, '#0f5a4c'); circ(.5, .5, .25, '#22c3a0');
       c.fillStyle = '#062a24'; c.beginPath(); c.ellipse(.5, .5, .07, .19, 0, 0, TAU); c.fill(); circ(.41, .4, .05, 'rgba(255,255,255,.75)'); break;
     }
-    case I.SHARD:
-      c.fillStyle = 'rgba(127,233,255,.28)'; c.beginPath(); c.arc(.5, .5, .42, 0, TAU); c.fill();
-      for (const [r, col] of [[.42, '#2a9fc4'], [.34, '#7fe9ff'], [.18, '#ffffff']]) { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU - Math.PI / 2, q = i % 2 ? r * .42 : r; c.lineTo(.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); c.fill(); } break;
     case I.ARROW: c.save(); c.translate(.5, .5); c.rotate(Math.PI / 4);
       c.strokeStyle = '#8a5a2e'; c.lineWidth = .06; c.beginPath(); c.moveTo(0, .4); c.lineTo(0, -.3); c.stroke();
       c.fillStyle = '#b4bac2'; c.beginPath(); c.moveTo(0, -.45); c.lineTo(.09, -.28); c.lineTo(-.09, -.28); c.closePath(); c.fill();

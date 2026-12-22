@@ -98,6 +98,10 @@ function sfx(name, arg) {
       case 'chest': tone(118, .3, 'sawtooth', .022, 1.7); tone(200, .16, 'triangle', .08, 1.5); grain(0, .28, .07, 640, 'bandpass', 3, .05); break;
       case 'click': tone(880, .035, 'sine', .05); break;
       // fights in 3D worlds: a dull thump with a slap on top; a crit cracks as well
+      // the End
+      case 'breath': grain(0, .9, .22, 700, 'bandpass', .7, .12); grain(.05, .7, .10, 2600, 'bandpass', 1.2, .2); tone(96, .7, 'sawtooth', .04, .6); break;
+      case 'blink': tone(980, .16, 'sine', .08, .35); tone(520, .22, 'triangle', .07, 2.2, .03); grain(0, .12, .07, 2400, 'bandpass', 3, .01); break;
+      case 'ambEnd': { const f = [49, 55, 61.7, 73.4][Math.random() * 4 | 0]; tone(f, 6, 'sine', .07, 1.01); tone(f * 1.5, 5.5, 'sine', .035, .99, .5); if (Math.random() < .5) tone(f * 8, 2.6, 'sine', .010, .97, 1.4); grain(.4, 4.5, .022, 240, 'bandpass', .8, 1.6); break; }
       case 'thump': if (recorded('thump', .62)) break; tone(168, .085, 'sine', .34, .4); grain(0, .055, .36, 620, 'lowpass', .8, .001); grain(.003, .03, .26, 1750 + Math.random() * 500, 'bandpass', 1.1, .001); break;
       case 'knock': if (recorded('knock', .7)) { grain(.02, .16, .07, 900, 'bandpass', .7, .03); break; } tone(132, .13, 'sine', .4, .36); grain(0, .08, .4, 480, 'lowpass', .8, .001); grain(.004, .045, .28, 1300, 'bandpass', .9, .001); grain(.02, .16, .09, 900, 'bandpass', .7, .03); break;
       case 'weak': grain(0, .04, .16, 700, 'lowpass', .8, .002); tone(140, .05, 'sine', .1, .6); break;
@@ -115,6 +119,9 @@ function sfx(name, arg) {
         else if (k === 'skitter') { grain(0, .13 * l, .15, 3600 * p, 'bandpass', 1.4, .008); grain(.05, .1 * l, .1, 5400 * p, 'highpass', .8, .01); tone(1500 * p, .06, 'square', .014, .5); }
         else if (k === 'thornback') { for (let i = 0; i < 5; i++) grain(i * .026, .022, .2, 1900 + Math.random() * 900, 'bandpass', 5, .001); tone(236 * p, .16 * l, 'sawtooth', .04, .55); }
         else if (k === 'boomcap') { grain(0, .16 * l, .17, 900 * p, 'bandpass', .9, .02); tone(300 * p, .15 * l, 'triangle', .1, .5); }
+        else if (k === 'dragon') { tone(74 * p, .5 * l, 'sawtooth', .13, .6); tone(111 * p, .42 * l, 'square', .04, .55, .02); grain(0, .4 * l, .26, 520, 'bandpass', 1.1, .03); grain(.04, .3 * l, .12, 1700, 'bandpass', 2.2, .04); }
+        else if (k === 'crystal') { for (let i = 0; i < 5; i++) { tone(1400 + Math.random() * 2200, .22, 'sine', .04, .8, i * .02); grain(i * .016, .05, .12, 3500 + Math.random() * 3500, 'bandpass', 4, .001); } }
+        else if (k === 'ender') { for (let i = 0; i < 4; i++) tone((d ? 300 : 210) * p * (1 + (i & 1) * .22), .1 * l, 'triangle', .09, d ? 1.25 : .7, i * .075); grain(0, .3 * l, .05, 900, 'bandpass', 6, .05); if (d) tone(620 * p, .5, 'sawtooth', .025, .45, .05); }
         else { tone(112 * p, .28 * l, 'sawtooth', .07, .66); tone(84 * p, .3 * l, 'square', .025, .7); grain(0, .22 * l, .06, 420, 'bandpass', 1.6, .03); } break; }
       case 'press': grain(0, .03, .16, 1500, 'bandpass', 1.6, .001); tone(210, .05, 'triangle', .07, .7); break;
       case 'no': tone(170, .09, 'triangle', .07, .8); break;
@@ -166,7 +173,7 @@ function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 
 //  Title scene
 // ---------------------------------------------------------------------
 let TITLE = null;
-const SPLASHES = ['Now in 2D and 3D!', 'Punch trees!', 'Mind the Boomcaps!', '100% blocky!', 'Light the beacon!', 'Different every time!', 'Torches = safety!', 'Day and night!', 'Clean pixels!', 'Now with sunbeams!', 'Zenith says hi!', 'Knock before entering!', 'Beat the dragon!'];
+const SPLASHES = ['Now in 2D and 3D!', 'Punch trees!', 'Mind the Boomcaps!', '100% blocky!', 'Shoot the crystals!', 'Different every time!', 'Torches = safety!', 'Day and night!', 'Clean pixels!', 'Now with sunbeams!', 'Zenith says hi!', 'Knock before entering!', 'Beat the dragon!'];
 function makeTitle() {
   const w = genOverworld((Math.random() * 1e9) | 0, { w: 720 });
   TITLE = { world: w, cam: { x: 60, y: 30 }, time: .12, daylight: 1, mobs: [], drops: [], proj: [], parts: [], clouds: [], toasts: [], player: null, crystals: null, dragon: null, shake: 0, isTitle: true };

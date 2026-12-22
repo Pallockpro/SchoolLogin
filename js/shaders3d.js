@@ -104,6 +104,12 @@ const chunkFS = HEAD + `in vec2 vT; flat in float vLay, vKind, vFace; in vec3 vL
       vec3 T = vFace < 1.5 ? vec3(0,0, vFace < .5 ? -1. : 1.) : vec3(vFace > 4.5 ? -1. : 1.,0,0), B = vFace > 1.5 && vFace < 3.5 ? vec3(0,0, vFace < 2.5 ? -1. : 1.) : vec3(0,1,0);
       n = normalize(n - (T*dx + B*dy)*1.7*(1. - smoothstep(12., 40., length(vP)))); }
 #endif
+    if (vKind == 7.) { // End portal: layers of drifting stars that lie deeper and deeper
+      vec3 v = normalize(vP), s = vec3(.0035, .0075, .0140); vec2 q0 = mod(vW.xz, 64.), k = v.xz/max(abs(v.y), .22);
+      for (int i = 0; i < 8; i++) { float f = float(i), a = f*2.1 + .4, h = .35 + f*.62; vec2 q = q0 + k*h; q = mat2(cos(a), sin(a), -sin(a), cos(a))*q + vec2(uTime*.035*(1. + f*.3), f*7.3 - uTime*.02); vec2 g = floor(q*(9. - f*.55)); float r = h21(g + f*17.);
+        vec3 tint = i == 0 ? vec3(.30,1.,.80) : i == 1 ? vec3(.25,.55,1.) : i == 2 ? vec3(.62,.35,1.) : i == 3 ? vec3(.20,.85,.55) : i == 4 ? vec3(.9,.5,1.) : vec3(.35,.55,.9);
+        s += tint*step(.962, r)*(.25 + .75*h21(g + 3.))*(.7 + .3*sin(uTime*1.7 + r*900.))*(1.05/(1. + f*.42)); s += tint*.0065*smoothstep(.45, .9, vn(q*1.3)); }
+      o = finish(fogged(s, vP), 1.); return; }
     vec3 c = alb*lightAt(vP, n, vL.x, vL.y, vL.z*2., thin, gl_FragCoord.xy);
     if (vKind == 3.) { float g = dot(alb, vec3(.35,.5,.15)); c = max(c, alb*(.8 + 3.4*smoothstep(.12, .6, g))); }
 #if Q > 0
@@ -156,9 +162,13 @@ const entFS = HEAD + `in vec2 vU; in vec4 vC, vE; in vec3 vP; uniform sampler2D 
     o = finish(fogged(c, vP), t.a); }`;
 
 // ---- sky: haze, square sun, two moons, stars, blocky clouds you can see the sides of
-const skyFS = HEAD + `in vec2 vP; uniform vec3 uR, uU, uF; uniform vec2 uTan; uniform float uNight; ${ENV} out vec4 o;
+const skyFS = HEAD + `in vec2 vP; uniform vec3 uR, uU, uF; uniform vec2 uTan; uniform float uNight, uEnd; ${ENV} out vec4 o;
   float cloud(vec2 g){ return step(.565, vn(g*.23)*.68 + vn(g*.61+9.)*.32); }
   void main(){ vec3 d = normalize(uF + uR*vP.x*uTan.x + uU*vP.y*uTan.y), c = skyCol(d);
+    if (uEnd > .5) { // the End: no sun and no moon, only violet dust and stars all around
+      vec3 a = abs(d); vec2 q = a.y>a.x&&a.y>a.z ? d.xz/a.y : a.x>a.z ? d.yz/a.x+7. : d.xy/a.z+13.; float n = vn(q*3.)*.55 + vn(q*7.+4.)*.3 + vn(q*17.)*.15, m = vn(q*2.2+20.); vec2 g = floor(q*70.); float r = h21(g), w = h21(floor(q*36.) + 9.);
+      c = mix(vec3(.0060,.0035,.0115), vec3(.034,.014,.055), smoothstep(.35,.8,n)) + vec3(.045,.010,.060)*smoothstep(.55,.95,m*n*1.7) + vec3(.006,.014,.030)*smoothstep(.5,.9,vn(q*4.+50.)); c *= .82 + .36*h21(floor(q*90.));
+      c += step(.9925, r)*(.3+.7*h21(g+5.))*(.7+.3*sin(uTime*1.4+r*900.))*vec3(.85,.72,1.1)*.7 + step(.9965, w)*vec3(.55,.35,.9)*.16; o = finish(c, 1.); return; }
     if (uFog.w > .5) { o = finish(uFogC, 1.); return; } if (uDeep > .99) { o = finish(c*.03, 1.); return; }
     float up = smoothstep(-.03, .12, d.y);
     vec3 a = abs(d); vec2 q = a.y>a.x&&a.y>a.z ? d.xz/a.y : a.x>a.z ? d.yz/a.x+7. : d.xy/a.z+13.; q *= 78.;

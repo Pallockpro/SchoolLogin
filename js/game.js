@@ -356,7 +356,7 @@ function placeEye(tx, ty) {
   } else toast(`Ender Eye placed (${filled}/${EYES_NEEDED})`, '#99f6e4');
 }
 function onPickup(id, n = 1) {
-  const p = G.player; if (G.is3D) { GOALS3.on('pickup', { id, n }); if (id === I.SHARD) { toast('You found a Star Shard!', '#a5f3fc', 5); sfx('eye'); } return; }
+  const p = G.player; if (G.is3D) { GOALS3.on('pickup', { id, n }); if (id === I.EYE) { toast('You found an Ender Eye!', '#8ff0d6', 5); sfx('eye'); } return; }
   if (id === T.LOG && !G.tut.wood) { G.tut.wood = 1; toast(TOUCH ? 'Nice! Tap the backpack button and craft Planks' : 'Nice! Press E to open your inventory and craft Planks', '#9df07a', 6); }
   if (id === I.EYE) { const have = countItem(p.inv, I.EYE) + G.eyesPlaced; toast(`You found an Ender Eye! (${Math.min(have, 3)}/${EYES_NEEDED})`, '#5eead4', 5); sfx('eye'); }
   if ((id === T.COBBLE) && !G.tut.stone) { G.tut.stone = 1; toast('Cobblestone! Craft stone tools at a Crafting Table', '#9df07a', 5); }
