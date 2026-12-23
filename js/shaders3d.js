@@ -200,6 +200,26 @@ const FINAL = HEAD + `in vec2 vP; uniform sampler2D uScene, uBloom; uniform floa
   vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14), 0., 1.); }
   void main(){ vec2 u = vP*.5+.5; if (uWet > .5) u += vec2(sin(u.y*22.+uTime*2.1), cos(u.x*18.+uTime*1.7))*.0028; vec3 c = texture(uScene, u).rgb + texture(uBloom, u).rgb*uBl; c = aces(c*uExpo); float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, 1.14); c *= 1. - .2*pow(length(vP)*.72, 3.); c = pow(clamp(c, 0., 1.), vec3(1./2.2)); c += (fract(52.98*fract(dot(gl_FragCoord.xy, vec2(.0671,.00584)))) - .5)/255.; o = vec4(c, dot(c, vec3(.299,.587,.114))); }`;
 const PIC = HEAD + `in vec2 vP; uniform sampler2D uTex; out vec4 o; void main(){ o = texture(uTex, vP*.5+.5); }`;   // a finished picture, as it is
+// the look of the film: blur along the movement of the camera, a warm grade with dark brown shadows and cream lights, vignette, fades
+const REEL = HEAD + `in vec2 vP; uniform sampler2D uTex; uniform vec4 uMove, uLook, uFade; uniform vec3 uSun; uniform vec2 uTurn, uRes; out vec4 o;
+  float n(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
+  void main(){ vec2 p = vP*uTurn.x, q = vec2(p.x*uRes.x/uRes.y, p.y); float s = sin(uTurn.y), r = cos(uTurn.y); q = vec2(q.x*r - q.y*s, q.x*s + q.y*r); p = vec2(q.x*uRes.y/uRes.x, q.y); vec2 u = p*.5+.5; vec3 c = vec3(0.); float j = n(gl_FragCoord.xy + uLook.w) - .5;
+    vec2 m = uMove.xy + p*uMove.z; if (dot(m, m) < 1e-7) c = texture(uTex, u).rgb; else { for (int i = 0; i < 16; i++) c += texture(uTex, clamp(u + m*((float(i) + j)/16. - .47), .001, .999)).rgb; c /= 16.; }
+    if (uSun.z > .001) { vec2 st = (uSun.xy - u)/26.; vec3 b = vec3(0.); float k = 1.; for (int i = 0; i < 26; i++) { vec3 t = texture(uTex, clamp(u + st*(float(i) + j + .5), .001, .999)).rgb; b += t*smoothstep(.62, 1., t.r)*smoothstep(-.05, .25, t.r - t.b)*k; k *= .955; } c += b/26.*vec3(1., .62, .40)*uSun.z; }   // rays of light
+    float l = dot(c, vec3(.299, .587, .114)), g = uLook.x; vec3 w = mix(vec3(.055,.043,.038), vec3(1.0,.955,.88), smoothstep(0., 1., l)); w = mix(w, vec3(.95,.52,.34)*l*1.9, (1. - abs(l*2. - 1.))*.22); c = mix(c, c*.62 + w*.38, g); c = mix(vec3(dot(c, vec3(.299,.587,.114))), c, 1. + .10*g); c = (c - .5)*(1. + .10*g) + .5;
+    float v = dot(vP, vP); c *= (1. - uLook.y*smoothstep(.35, 2.1, v))*uLook.z; c += vec3(1., .47, .24)*uMove.w*pow(max(0., 1. - length(vP - vec2(1.15, .75))*.62), 2.);
+    o = vec4(mix(c, uFade.rgb, uFade.a), 1.); }`;
+// the logo in front of the picture: its rays shoot out one after the other, it glows, and the picture can be seen through it
+const CREST = HEAD + `in vec2 vP; uniform sampler2D uTex, uBack; uniform vec4 uGate, uBg; uniform vec3 uGlow; uniform vec2 uRes; uniform float uTime; out vec4 o;
+  float h(float n){ return fract(sin(n*78.233)*43758.5453); }
+  // glowing dust that drifts away from the middle, faster when uBurst is up
+  float dust(vec2 q, float t, float s, float k){ float a = atan(q.y, q.x), r = length(q), n = floor(a*s/6.2832), w = h(n*3.1 + k*17.), sp = .10 + w*.16, z = fract(w*7. + t*sp), rr = z*1.7 + .05; float da = (fract(a*s/6.2832) - .5 - (h(n + k) - .5)*.6)*6.2832/s*rr, dr = r - rr; float d = length(vec2(da, dr)); return exp(-d*d*(9000. - 5200.*w))*(1. - z)*smoothstep(0., .12, z)*(.6 + .4*sin(t*5. + w*40.)); }
+  void main(){ vec2 q = vec2(vP.x*uRes.x/uRes.y, vP.y); float s = sin(uGate.y), r = cos(uGate.y); q = vec2(q.x*r - q.y*s, q.x*s + q.y*r); vec2 l = vec2(q.x, -q.y)/uGate.x*.5 + .5; float d = length(q)/uGate.x, an = floor((atan(q.y, q.x) + 3.1416)/6.2832*13.);
+    float od = h(an + 3.)*.5, R = smoothstep(od, od + .5, uGate.w)*1.3, a = texture(uTex, l).a*smoothstep(R + .02, R - .10, d); vec2 cl = clamp(l, 0., 1.); float g = (textureLod(uTex, cl, 3.5).a*.5 + textureLod(uTex, cl, 5.).a*.45 + textureLod(uTex, cl, 6.5).a*.35)*exp(-max(0., d - .9)*2.4)*smoothstep(0., .8, uGate.w);
+    float v = length(vec2(vP.x*.8, vP.y)); vec3 bg = uBg.w > .5 ? texture(uBack, vP*.5 + .5).rgb*uBg.r : uBg.rgb*(1.25 - .8*v) + vec3(.16, .062, .032)*exp(-v*2.2)*uGlow.x;
+    float ray = pow(max(0., 1. - abs(q.y)*(26. + 40.*uGlow.y)), 2.)*exp(-abs(q.x)*.9); bg += vec3(1., .50, .30)*g*uGlow.x*.85 + vec3(1., .72, .52)*ray*uGlow.z;
+    vec3 ink = mix(vec3(.851, .467, .341), vec3(1., .93, .84), clamp(uGlow.y + .38*exp(-d*4.2)*uGlow.x, 0., 1.))*uGate.z; if (uBg.w < .5) bg += vec3(1., .60, .34)*(dust(q, uGlow.x*.0 + uTime, 34., 1.) + dust(q, uTime*1.3 + 5., 52., 2.) + dust(q, uTime*.8 + 9., 23., 3.))*uGlow.x*1.6;
+    float rim = smoothstep(.05, .5, a)*(1. - smoothstep(.5, .98, a)); o = vec4(mix(bg, ink, a) + vec3(1., .62, .42)*rim*(1. - uGate.z)*.9, mix(1., uGate.z, a)); }`;
 const FXAA = HEAD + `in vec2 vP; uniform sampler2D uTex; uniform vec2 uPx; out vec4 o;
   void main(){ vec2 u = vP*.5+.5; vec4 m = texture(uTex, u); float a = texture(uTex, u+vec2(-1,-1)*uPx).a, b = texture(uTex, u+vec2(1,-1)*uPx).a, c = texture(uTex, u+vec2(-1,1)*uPx).a, d = texture(uTex, u+vec2(1,1)*uPx).a, lo = min(m.a, min(min(a,b),min(c,d))), hi = max(m.a, max(max(a,b),max(c,d)));
     if (hi - lo < max(.09, hi*.2)) { o = vec4(m.rgb, 1.); return; } vec2 g = vec2(-((a+b)-(c+d)), (a+c)-(b+d)); float k = 1./(min(abs(g.x), abs(g.y)) + max((a+b+c+d)*.03, .008)); g = clamp(g*k, -6., 6.)*uPx;
@@ -212,7 +232,7 @@ const shEntVS = HEAD + `in vec3 aP; in vec2 aU; in vec4 aC; in vec4 aE; uniform 
 const shEntFS = HEAD + `in vec2 vU; in float vA; uniform sampler2D uTex; void main(){ if (texture(uTex, vU).a*vA < .5) discard; }`;
 
 const C3 = ['aP', 'aT', 'aL'], E4 = ['aP', 'aU', 'aC', 'aE'];
-return Object.assign({ chunk: [chunkVS, chunkFS, C3], water: [chunkVS, waterFS, C3], ent: [entVS, entFS, E4], sky: [quadVS, skyFS, ['aP']], pic: [quadVS, PIC, ['aP']] },
+return Object.assign({ chunk: [chunkVS, chunkFS, C3], water: [chunkVS, waterFS, C3], ent: [entVS, entFS, E4], sky: [quadVS, skyFS, ['aP']], pic: [quadVS, PIC, ['aP']], reel: [quadVS, REEL, ['aP']], crest: [quadVS, CREST, ['aP']] },
   Q ? { down: [quadVS, DOWN, ['aP']], up: [quadVS, UP, ['aP']], final: [quadVS, FINAL, ['aP']], fxaa: [quadVS, FXAA, ['aP']], shChunk: [shChunkVS, shChunkFS, C3], shEnt: [shEntVS, shEntFS, E4] } : {},
   Q > 1 ? { beams: [quadVS, BEAMS, ['aP']], add: [quadVS, ADD, ['aP']] } : {});
 };

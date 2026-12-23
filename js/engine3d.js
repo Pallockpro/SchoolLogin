@@ -438,7 +438,7 @@ function stream(budget) {
   const t1 = performance.now();
   for (const [a, b, d] of RING) { if (d > 2) break; const c = W.chunks.get(ck(cx + a, cz + b)); if (c && c.dirty && c.urgent && ready(c)) meshChunk(c); }
   for (const [a, b, d] of RING) { if (d > RD + .5) break; const c = W.chunks.get(ck(cx + a, cz + b)); if (c && c.dirty && ready(c)) { meshChunk(c); if (performance.now() - t1 > budget) break; } }
-  const away = SHARE.role === 'host' ? [...PLAYERS3.list].filter(o => o.seen).map(o => [F(o.x) >> 4, F(o.z) >> 4]) : []; if (away.length) { const t2 = performance.now(); for (const [ax, az] of away) for (const [a, b, d] of RING) { if (d > 4.5 || performance.now() - t2 > 3) break; ensure(ax + a, az + b); } }
+  if (G.film) return; const away = SHARE.role === 'host' ? [...PLAYERS3.list].filter(o => o.seen).map(o => [F(o.x) >> 4, F(o.z) >> 4]) : []; if (away.length) { const t2 = performance.now(); for (const [ax, az] of away) for (const [a, b, d] of RING) { if (d > 4.5 || performance.now() - t2 > 3) break; ensure(ax + a, az + b); } }
   if (W.chunks.size > (RD * 2 + 8) ** 2 + away.length * 90) for (const [k, c] of W.chunks) if (Math.hypot(c.cx - cx, c.cz - cz) > RD + 4 && !away.some(q => Math.hypot(c.cx - q[0], c.cz - q[1]) < 7)) { freeChunk(c); W.chunks.delete(k); lcx = 1e9; }
 }
 const ready = c => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!W.chunks.has(ck(c.cx + a, c.cz + b))) return false; return true; };
@@ -1091,6 +1091,7 @@ function resize() { const d = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5
 let fovK = 1, bobS = 0, bank = 0, viewNow = null, wantShot = null;
 // draw between two ticks: everything is moved to its in-between place, drawn, and put back
 function render3(dt, al = 1) {
+  if (STG && STG.live) { FILM.frame(dt); return; }
   T3 += dt; DT = dt; if (Q < 0) applyGfx(); perf(dt); const p = G.player, back = []; if ((STATE === 'paused' && !SHARE.role) || STATE === 'loading') al = 1;
   const slide = o => { if (o.ox === undefined || Math.abs(o.ox - o.x) + Math.abs(o.oy - o.y) + Math.abs(o.oz - o.z) > 4) return; back.push([o, o.x, o.y, o.z]); o.x = lerp(o.ox, o.x, al); o.y = lerp(o.oy, o.y, al); o.z = lerp(o.oz, o.z, al); };
   slide(p); const pa = p.anim, pb0 = p.bob; if (p.oanim !== undefined) { p.anim = lerp(p.oanim, pa, al); p.bob = lerp(p.obob, pb0, al); }
@@ -1098,20 +1099,20 @@ function render3(dt, al = 1) {
   try { drawAll(dt); } finally { for (const [o, x, y, z] of back) { o.x = x; o.y = y; o.z = z; } for (const [m, y, a] of my) { m.yaw = y; m.anim = a; } p.anim = pa; p.bob = pb0; }
 }
 function drawAll(dt) {
-  PLAYERS3.pose(G.player, STATE === 'paused' && !SHARE.role ? 0 : dt); PLAYERS3.frame(dt); resize(); stream(STATE === 'loading' ? 26 : STATE === 'paused' || G.isTitle ? 4 : 5); if (invOpen || figure) doll(dt);
-  const p = G.player, look3 = G.isTitle; let ey = eye(p); p.eyeS = p.eyeS === undefined || Math.abs(p.eyeS - ey) > 1.2 ? ey : lerp(p.eyeS, ey, Math.min(1, dt * 16)); ey = p.eyeS;
+  PLAYERS3.pose(G.player, STATE === 'paused' && !SHARE.role ? 0 : dt); PLAYERS3.frame(dt); resize(); stream(G.film ? 3 : STATE === 'loading' ? 26 : STATE === 'paused' || G.isTitle ? 4 : 5); if (invOpen || figure) doll(dt);
+  const p = G.player, look3 = G.isTitle || !!G.film; let ey = eye(p); p.eyeS = p.eyeS === undefined || Math.abs(p.eyeS - ey) > 1.2 ? ey : lerp(p.eyeS, ey, Math.min(1, dt * 16)); ey = p.eyeS;
   bobS = lerp(bobS, p.onGround && !third && OPT.bob ? clamp(Math.hypot(p.vx, p.vz) / 6, 0, 1) : 0, Math.min(1, dt * 9)); const bobA = bobS; let yaw = p.yaw, pit = p.pitch, roll = Math.cos(p.bob * 1.5) * .0045 * bobA;
   if (!p.alive) { const k = ease(p.deathT / .9); roll = k * .75; ey -= k * 1.1; } if (p.hurtT > 0) roll += Math.sin(p.hurtT / .3 * Math.PI) * .07; if (G.shake > 0) { yaw += Math.sin(T3 * 61) * G.shake * .03; pit += Math.cos(T3 * 53) * G.shake * .03; }
-  { const w = p.glide ? clamp(wrapA(p.yaw - (p.yawWas === undefined ? p.yaw : p.yawWas)) / Math.max(dt, .004) * .16, -.42, .42) : 0; p.yawWas = p.yaw; bank = lerp(bank, w, Math.min(1, dt * 4)); roll -= third === 2 ? 0 : bank; } if (third === 2) { yaw += Math.PI; pit = -pit; }
+  { const w = p.glide ? clamp(wrapA(p.yaw - (p.yawWas === undefined ? p.yaw : p.yawWas)) / Math.max(dt, .004) * .16, -.42, .42) : 0; p.yawWas = p.yaw; bank = lerp(bank, w, Math.min(1, dt * 4)); roll -= third === 2 ? 0 : bank; } if (G.film) roll = G.film.roll; if (third === 2) { yaw += Math.PI; pit = -pit; }
   const d = dirOf(yaw, pit), rx = Math.cos(yaw), rz = -Math.sin(yaw); camX = p.x + rx * Math.sin(p.bob * 1.5) * .035 * bobA; camY = ey + Math.abs(Math.cos(p.bob * 1.5)) * .05 * bobA; camZ = p.z + rz * Math.sin(p.bob * 1.5) * .035 * bobA;
   if (third) { const h = ray(p.x, ey, p.z, -d[0], -d[1], -d[2], 4.2, true), t = (h ? h.t : 4.2) - .25; third3 = Math.min(t, lerp(third3, t, Math.min(1, dt * 12))); camX -= d[0] * third3; camY -= d[1] * third3; camZ -= d[2] * third3; } else third3 = 1;
   fovK = lerp(fovK, (p.run ? 1.1 : 1) * (p.fly && p.run ? 1.06 : 1) * (1 - p.bow * .16) * (p.under ? .92 : 1) * (p.glide ? 1 + clamp((Math.hypot(p.vx, p.vy, p.vz) - 8) / 150, 0, .2) : 1), Math.min(1, dt * (p.glide ? 3 : 7)));
   const px = Math.sqrt(Math.min(1, (Q > 1 ? 2.7e6 : 4.2e6) / (cv.width * cv.height))) * scale, w = Q ? Math.max(8, Math.round(cv.width * px)) : cv.width, h = Q ? Math.max(8, Math.round(cv.height * px)) : cv.height;
-  const asp = w / h, fov = clamp(OPT.fov * Math.PI / 180 * (asp < 1 ? 1.12 : 1) * fovK, .5, 2.1), near = .06, far = Math.max(150, (RD + 2) * 16), R = [rx, 0, rz], U = [Math.sin(pit) * Math.sin(yaw), Math.cos(pit), Math.sin(pit) * Math.cos(yaw)], cr = Math.cos(roll), sr = Math.sin(roll);
+  const asp = w / h, fov = G.film ? G.film.fov * (asp < 1 ? 1.25 : 1) : clamp(OPT.fov * Math.PI / 180 * (asp < 1 ? 1.12 : 1) * fovK, .5, 2.1), near = .06, far = Math.max(150, (RD + 2) * 16), R = [rx, 0, rz], U = [Math.sin(pit) * Math.sin(yaw), Math.cos(pit), Math.sin(pit) * Math.cos(yaw)], cr = Math.cos(roll), sr = Math.sin(roll);
   const R2 = [R[0] * cr + U[0] * sr, U[1] * sr, R[2] * cr + U[2] * sr], U2 = [U[0] * cr - R[0] * sr, U[1] * cr, U[2] * cr - R[2] * sr]; camR = R2; camU = U2;
   const view = new Float32Array([R2[0], U2[0], -d[0], 0, R2[1], U2[1], -d[1], 0, R2[2], U2[2], -d[2], 0, 0, 0, 0, 1]), VP = mul(persp(fov, asp, near, far), view), tn2 = Math.tan(fov / 2); viewNow = { VP, x: camX, y: camY, z: camZ, R: R2, U: U2, d, t: tn2, a: asp };
   // light of the moment
-  const inEnd = END3.inside(p), neth = !look3 && NETHER3.inside(p), S = inEnd ? ENDSKY : neth ? NETHER3.light(p, dt) : skyNow(G.time), camIn = get(F(camX), F(camY), F(camZ)), melt = camIn === T.LAVA, wet = (camIn === T.WATER && camY < SEA + .92) || melt, open = getL(F(camX), F(camY), F(camZ), 1) / 15; eyeL = lerp(eyeL, open, Math.min(1, dt * 1.6));
+  const inEnd = END3.inside(p), neth = (!look3 || !!G.film) && NETHER3.inside(p), S = inEnd ? ENDSKY : neth ? NETHER3.light(p, dt) : skyNow(G.time), camIn = get(F(camX), F(camY), F(camZ)), melt = camIn === T.LAVA, wet = (camIn === T.WATER && camY < SEA + .92) || melt, open = getL(F(camX), F(camY), F(camZ), 1) / 15; eyeL = lerp(eyeL, open, Math.min(1, dt * 1.6));
   const it = p.held ? p.held.id : 0, hl = !p.alive || look3 ? null : it === T.TORCH ? [1, .57, .25] : it === T.LAMP ? [1.1, .82, .5] : it === I.EYE ? [.10, .34, .28] : null; heldL = heldL.map((v, i) => lerp(v, hl ? hl[i] : 0, Math.min(1, dt * 8)));
   const E = E0 = Object.assign({ vp: VP, cam: [camX, camY, camZ], time: T3 % 3600, held: heldL, fog: melt ? [0, 1, .9, 1] : wet ? [0, 1, .085, 1] : neth ? [Math.min(RD * 16 * .5, 58), Math.min(RD * 16 * .96, 108), .0058, 0] : [RD * 16 * (inEnd ? .7 : .58), RD * 16 * .96, inEnd ? .0012 : .0021 + S.dusk * .0012 + S.night * .0010, 0], fogC: melt ? [.75, .20, .02] : [.008 + S.day * .012, .035 + S.day * .115, .075 + S.day * .19], expo: inEnd ? 1.18 : neth ? 1.12 : lerp(1.12, .92, ease(eyeL)) * (1 + S.night * .45), deep: inEnd || neth ? 0 : 1 - ease(eyeL * 3.2), end: inEnd ? 1 : neth ? 2 : 0, out: Q ? 0 : 1, shOn: 0, res: [w, h], nf: [near, far], tan: [tn2 * asp, tn2], shM: E0 && E0.shM, shP: E0 && E0.shP }, S);
   bindT(1, texI); bindT(2, texS); bindT(8, texM); bindT(0, texA, gl.TEXTURE_2D_ARRAY); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
@@ -1124,15 +1125,15 @@ function drawAll(dt) {
   const ground = (P, k) => { const u = env(P, E); gl.uniform1i(u.uTex, 0); if (u.uCut) { gl.uniform1f(u.uCut, .4); gl.uniform1f(u.uFlash, 0); } for (let i = 0; i < vis.length; i++) { const [c, x, z, , fd] = vis[k === 'wa' ? vis.length - 1 - i : i]; if (!c['n' + k]) continue; gl.uniform3f(u.uO, x, -camY, z); gl.uniform3f(u.uW, c.cx * 16, 0, c.cz * 16); gl.uniform1f(u.uFade, fd * fd); gl.bindVertexArray(c[k].vao); gl.drawElements(gl.TRIANGLES, c['n' + k], gl.UNSIGNED_INT, 0); } };
   ground(PR.chunk, 'op'); creatures(p, dt, look3);
   { const u = env(PR.sky, E); gl.depthMask(false); gl.uniform3fv(u.uR, R2); gl.uniform3fv(u.uU, U2); gl.uniform3fv(u.uF, d); tri(); gl.depthMask(true); }
-  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); overlays(p, look3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); if (G.film && G.film.sign) { gl.depthMask(false); sign3(G.film.sign); gl.depthMask(true); } overlays(p, look3);
   // water sees a copy of what is behind it
   if (Q) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, RT.main.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, RT.copy.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.main.f); bindT(4, RT.copy.t); bindT(5, RT.copy.d); } else gl.depthMask(false);
   ground(PR.water, 'wa'); gl.depthMask(false); beams3(p); 
   if (Q > 1 && E.shOn && !wet) { // light beams: worked out at half size, then laid over the picture
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.beams.f); gl.viewport(0, 0, RT.beams.w, RT.beams.h); const u = env(PR.beams, E); gl.uniform3fv(u.uR, R2); gl.uniform3fv(u.uU, U2); gl.uniform3fv(u.uF, d); gl.uniform1f(u.uHaze, .0024 + S.dusk * .0062 + S.night * .009); tri();
     gl.bindFramebuffer(gl.FRAMEBUFFER, RT.main.f); gl.viewport(0, 0, w, h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); full(PR.add, RT.beams.t, [1 / RT.beams.w, 1 / RT.beams.h]); tri(); gl.enable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
-  gl.depthMask(true); if (!third && p.alive && !look3) hand3d(p, dt, asp, E, R2, U2, d);
-  if (Q) finish(w, h, wet, E); gl.disable(gl.BLEND); gl.bindVertexArray(null); if (look3 && !figure) hero(dt);
+  gl.depthMask(true); if ((!third && p.alive && !look3) || (G.film && G.film.pov)) hand3d(p, dt, asp, E, R2, U2, d);
+  if (Q) finish(w, h, wet, E); gl.disable(gl.BLEND); gl.bindVertexArray(null); if (G.isTitle && !figure) hero(dt);
   if (wantShot) { const f = wantShot; wantShot = null; const c = document.createElement('canvas'), s = Math.min(cv.width / 16, cv.height / 9); c.width = 256; c.height = 144; c.getContext('2d').drawImage(cv, (cv.width - s * 16) / 2, (cv.height - s * 9) / 2, s * 16, s * 9, 0, 0, 256, 144); f(c.toDataURL('image/jpeg', .82)); }
 }
 let third3 = 1, eyeL = 1, heldL = [0, 0, 0];
@@ -1158,16 +1159,17 @@ function sunView(l, title) {
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, RT.still.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, RT.shadow.f); gl.blitFramebuffer(0, 0, N, N, 0, 0, N, N, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.shadow.f); gl.viewport(0, 0, N, N);
   inShadow = true; creatures(G.player, 0, title); inShadow = false;
 }
+function sign3(s) { const X = s.x - camX, Y = s.y - camY, Z = s.z - camZ, c = Math.cos(s.turn || 0) * s.size, n = Math.sin(s.turn || 0) * s.size, k0 = EK, g0 = EG; ev = 0; EK = 255; EG = Math.min(255, s.glow / 8 * 255); for (const [a, b, u, v] of [[-1, -1, 0, 1], [1, -1, 1, 1], [1, 1, 1, 0], [-1, 1, 0, 0]]) { const p = a * c - b * n, q = a * n + b * c; evx(X + camR[0] * p + camU[0] * q, Y + camR[1] * p + camU[1] * q, Z + camR[2] * p + camU[2] * q, u, v, 255, 255, 255, 255 * (s.a === undefined ? 1 : s.a)); } bindT(9, s.tex); flushE(9); EK = k0; EG = g0; }
 const camRel = (x, y, z) => mT(x - camX, y - camY, z - camZ);
 function creatures(p, dt, title) {
   ev = 0; ER = 0; wDy.v = 0; const main = !inShadow;
   if (main) { for (const m of G.mobs) if (!m.d.own) shadow(m.x, m.y, m.z, m.r * 1.15); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); flushE(); gl.disable(gl.BLEND); } MA.t = T3;
   for (const m of G.mobs) { litAt(m, m.x, m.y + .6, m.z); ER = m.hurtT > 0 ? .5 : 0; let M = mMul(camRel(m.x, m.y, m.z), mY(m.yaw)); if (m.dying && !m.d.boss) { const k = clamp(m.dying / .45, 0, 1); M = mMul(M, mMul(mT(0, m.r * .35 * k, 0), mZ(ease(k) * Math.PI / 2))); } MOBS3D.draw[m.type](MA, M, m, Math.sin(m.anim) * .8 * m.gait); } ER = 0; for (const b of G.boats) { litAt(b, b.x, b.y + .4, b.z); MOBS3D.draw.boat(MA, mMul(camRel(b.x, b.y, b.z), mMul(mY(b.yaw), mZ(Math.sin(T3 * 1.4 + b.x) * .02 + Math.sin(b.rock * 30) * b.rock * .25))), b, 0); } flushE(8);
-  if (main && third && p.alive) shadow(p.x, p.y, p.z, .4); if (main) for (const q of PLAYERS3.list) if (q.seen && q.alive) shadow(q.x, q.y, q.z, .4);
+  if (main && third && p.alive) shadow(p.x, p.y, p.z, .4); if (main) for (const q of G.film ? G.film.actors : PLAYERS3.list) if ((q.seen || G.film) && q.alive) shadow(q.x, q.y, q.z, .4);
   for (const q of G.drops) { const pop = ease((q.age || 0) / .18), M = mMul(camRel(q.x, q.y + .17 + Math.sin((q.a || 0) * 1.6) * .05, q.z), mMul(mY(q.a), mS(pop))), id = q.slot.id; litAt(null, q.x, q.y + .1, q.z); if (main) shadow(q.x, q.y, q.z, .16); if (isCube(id)) { const s = .13, k = KIND[id] === 3 ? 3 : 0, h = id === T.BEDROLL ? -.04 : s; for (let i = 0; i < (q.slot.n > 1 ? 2 : 1); i++) box(wDy, -s + i * .07, -s + i * .09, -s + i * .06, s + i * .07, h + i * .09, s + i * .06, FACE[id], ES, k ? 255 : EB, { M, kind: k }); } else icon(M, id, .46); }
   for (const a of G.proj) { litAt(null, a.x, a.y, a.z); if (a.fire) { const M = mMul(camRel(a.x, a.y, a.z), mMul(mY(T3 * 5), mX(T3 * 4))); const h = a.fire > 1, s = h ? .55 : 1; cube(M, -.24 * s, -.24 * s, -.24 * s, .24 * s, .24 * s, .24 * s, h ? '#ffe08a' : '#e9b8ff', 255, h ? 4 : 5); cube(mMul(M, mY(.8)), -.32 * s, -.15 * s, -.32 * s, .32 * s, .15 * s, .32 * s, h ? '#ff7a24' : '#a45cff', 255, 3); continue; } if (!a.stuck) { a.ry = Math.atan2(-a.vx, -a.vz); a.rx = Math.atan2(a.vy, Math.hypot(a.vx, a.vz)); } const M = mMul(camRel(a.x, a.y, a.z), mMul(mY(a.ry || 0), mX(a.rx || 0))); cube(M, -.025, -.025, -.1, .025, .025, .5, a.mob ? '#e9e3b4' : '#8a5a2e'); cube(M, -.05, -.05, -.2, .05, .05, -.08, a.mob ? '#7fbf6a' : '#c3c8d0'); if (!a.mob) cube(M, -.06, -.01, .36, .06, .01, .52, '#ffffff'); }
   lid3(dt); if (main) bits();
-  flushC(wDy); if (main) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } flushE(); if (!title) { if (third || (inShadow && p.alive)) playerInWorld(p); for (const q of PLAYERS3.list) if (q.seen) playerInWorld(q); } if (main) gl.disable(gl.BLEND);
+  flushC(wDy); if (main) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } flushE(); if (!title) { if (third || (inShadow && p.alive)) playerInWorld(p); for (const q of PLAYERS3.list) if (q.seen) playerInWorld(q); } if (G.film) for (const q of G.film.actors) playerInWorld(q); if (main) gl.disable(gl.BLEND);
 }
 // particles: chips cut from block textures, or plain coloured specks, always facing you
 function bits() {
@@ -1294,12 +1296,53 @@ addEventListener(MOUSE3.EVENT, e => { if (e.pointerType && e.pointerType !== 'mo
 function prime(r) { const p = G.player, cx = F(p.x) >> 4, cz = F(p.z) >> 4; for (const [a, b, d] of RING) if (d <= r + 1.5) ensure(cx + a, cz + b); for (const [a, b, d] of RING) if (d <= r) { const c = W.chunks.get(ck(cx + a, cz + b)); if (c.dirty && ready(c)) meshChunk(c); } }
 function stop() { if (W) { for (const c of W.chunks.values()) freeChunk(c); W = null; lcx = 1e9; } lids.clear(); opening = null; cv.style.display = 'none'; unlock(); }
 function newWorld(seed, data, gen = 3) {
-  stop(); spot = null; W = { folk: (data && data.folk) || new Map(), seed, gen, structs: new Map(), seen: new Set(data && data.seen), guests: [], chunks: new Map(), edits: data ? data.edits : new Map(), chests: data ? data.chests : new Map(), furn: (data && data.furn) || new Map(), crops: (data && data.crops) || new Map(), towers: new Map(), hub: { x: 0, y: 0, z: 0 }, spawn: null, villages: [], kind: '3d', biome: [], w: 1 }; STRUCT3.bind(W, column);
-  let bx = 8, bz = 8; for (let i = 0; i < 4000; i++) { const a = i * 2.4, r = Math.sqrt(i) * 9, x = Math.round(8 + Math.cos(a) * r), z = Math.round(8 + Math.sin(a) * r), c = column(x, z), h = c.h, b = c.b; if (h > SEA + 2 && h < 48 && (b === B_PLAINS || b === B_FOREST || b === B_BLOSSOM) && Math.abs(column(x + 8, z).h - h) < 3 && Math.abs(column(x - 5, z + 5).h - h) < 4) { bx = x; bz = z; break; } }
-  W.hub = { x: bx, z: bz, y: column(bx, bz).h }; const sz = bz + 9; W.home = W.spawn = { x: bx + .5, y: column(bx, sz).h + 1.05, z: sz + .5 }; if (data && data.spawn) W.spawn = data.spawn; W.portal = STRUCT3.strong(); W.gates = (data && data.gates) || [];
-  G = { is3D: true, creative: false, seed, world: W, dim: 'd3', mobs: [], drops: [], proj: [], parts: [], boats: [], clouds: [], toasts: [], flow: [], flowT: 0, crystals: null, dragon: null, time: .09, dayCount: 1, daylight: 1, isNight: false, run: 0, toEnd: null, bossRun: 0, bossDone: null, shake: 0, spawnT: .5, stats: { kills: 0, mined: 0, crafted: 0, placed: 0 }, tut: {}, eyesPlaced: 0, eyes: 0, end: END3.start(), breath: [], party: 0, lastNightToast: -1, hurtFlash: 0, goals: {} };
+  stop(); spot = null; makeWorld(seed, data, gen); G = makeGame(seed);
   G.player = new P3(W.spawn.x, W.spawn.y, W.spawn.z); cv.style.display = 'block'; viewNow = null; eyeL = 1; HS.id = HS.next = 0; HS.eq = 0; HS.t = 1; HS.n = 0;
 }
+function makeWorld(seed, data, gen) {
+  W = { folk: (data && data.folk) || new Map(), seed, gen, structs: new Map(), seen: new Set(data && data.seen), guests: [], chunks: new Map(), edits: data ? data.edits : new Map(), chests: data ? data.chests : new Map(), furn: (data && data.furn) || new Map(), crops: (data && data.crops) || new Map(), towers: new Map(), hub: { x: 0, y: 0, z: 0 }, spawn: null, villages: [], kind: '3d', biome: [], w: 1 }; STRUCT3.bind(W, column);
+  let bx = 8, bz = 8; for (let i = 0; i < 4000; i++) { const a = i * 2.4, r = Math.sqrt(i) * 9, x = Math.round(8 + Math.cos(a) * r), z = Math.round(8 + Math.sin(a) * r), c = column(x, z), h = c.h, b = c.b; if (h > SEA + 2 && h < 48 && (b === B_PLAINS || b === B_FOREST || b === B_BLOSSOM) && Math.abs(column(x + 8, z).h - h) < 3 && Math.abs(column(x - 5, z + 5).h - h) < 4) { bx = x; bz = z; break; } }
+  W.hub = { x: bx, z: bz, y: column(bx, bz).h }; const sz = bz + 9; W.home = W.spawn = { x: bx + .5, y: column(bx, sz).h + 1.05, z: sz + .5 }; if (data && data.spawn) W.spawn = data.spawn; W.portal = STRUCT3.strong(); W.gates = (data && data.gates) || [];
+}
+const makeGame = seed => ({ is3D: true, creative: false, seed, world: W, dim: 'd3', mobs: [], drops: [], proj: [], parts: [], boats: [], clouds: [], toasts: [], flow: [], flowT: 0, crystals: null, dragon: null, time: .09, dayCount: 1, daylight: 1, isNight: false, run: 0, toEnd: null, bossRun: 0, bossDone: null, shake: 0, spawnT: .5, stats: { kills: 0, mined: 0, crafted: 0, placed: 0 }, tut: {}, eyesPlaced: 0, eyes: 0, end: END3.start(), breath: [], party: 0, lastNightToast: -1, hurtFlash: 0, goals: {} });
+// ---------------------------------------------------------------------
+//  The film in the credits (js/film3d.js) plays in a second, private world. It is only swapped in while it is loaded
+//  or drawn, so the world you play in, and everybody in it, never notices.
+// ---------------------------------------------------------------------
+let STG = null, reelT = null, backT = null;   // { W, G, rd, live, eye }; the picture before the film look
+function onStage(f) {
+  const k = [W, G, RD, third, eyeL, spot]; W = STG.W; G = STG.G; RD = STG.rd; third = 0; eyeL = STG.eye; lcx = 1e9; STRUCT3.bind(W, column);
+  try { return f(); } finally { STG.eye = eyeL; [W, G, RD, third, eyeL, spot] = k; lcx = 1e9; if (W) STRUCT3.bind(W, column); }
+}
+const film = {
+  open(seed, rd) { film.close(); const k = [W, G, spot]; makeWorld(seed, null, 3); G = makeGame(seed); G.film = { fov: 1.2, roll: 0, actors: [], sign: null, pov: false, was: null }; G.player = new P3(0, 40, 0); STG = { W, G, rd, live: false, eye: 1 }; [W, G, spot] = k; lcx = 1e9; STRUCT3.bind(W, column); },
+  close() { if (!STG) return; for (const c of STG.W.chunks.values()) freeChunk(c); STG = null; lcx = 1e9; shAt = null; },
+  // build the land around a place, a little at a time. Says how much is there, 0 to 1.
+  load: (x, z, ms) => onStage(() => { G.player.x = x; G.player.z = z; stream(ms); return loaded(); }),
+  run: f => onStage(() => f(G, film)),
+  live(on) { if (STG) STG.live = on; }, get on() { return !!(STG && STG.live); },
+  // a new shot: nothing of the last one may linger
+  cut() { shAt = null; STG.eye = eyeL = 1; G.parts.length = G.proj.length = G.mobs.length = G.film.actors.length = 0; G.film.sign = G.film.was = null; G.film.pov = false; Object.assign(G.player, { swing: 0, bow: 0, inv: [], sel: 0 }); },
+  // a picture that stands in the world like a sun: { tex, x, y, z, size, glow, turn }
+  picture(canvas) { const t = gl.createTexture(); bindT(9, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas); for (const s of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, s, gl.CLAMP_TO_EDGE); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); return t; },
+  put(x, y, z, id) { const c = chunkAt(x, z); if (!c || y < 1 || y >= H) return; c.b[y * 256 + (z & 15) * 16 + (x & 15)] = id; markD(c, x, z); c.urgent = true; }, relight(x, z, r) { for (let a = (F(x - r) >> 4); a <= F(x + r) >> 4; a++) for (let b = F(z - r) >> 4; b <= F(z + r) >> 4; b++) { const c = W.chunks.get(ck(a, b)); if (c) { c.l.fill(0); lightChunk(c); c.dirty = c.urgent = true; } } },
+  top(x, z) { for (let y = H - 1; y > 0; y--) { const i = get(F(x), y, F(z)); if (S3[i] && ![T.LEAVES, T.SLEAVES, T.PLEAVES].includes(i) && BLOCK[i].shape !== 'trunk') return y + 1; } return 0; },
+  get, mob: (t, x, y, z) => mob(t, x, y, z), puff, part3, place: (k, x, z) => STRUCT3.near(k, x, z, 1500).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], column: (x, z) => Object.assign({}, column(x, z)),
+  aim(x, y, z, tx, ty, tz, fov, roll = 0) { const p = G.player; p.x = x; p.y = y - 1.62; p.z = z; p.eyeS = undefined; p.yaw = Math.atan2(-(tx - x), -(tz - z)); p.pitch = Math.atan2(ty - y, Math.hypot(tx - x, tz - z)); G.film.fov = fov; G.film.roll = roll; },
+  // draws the picture, then lays the look of the film over it. fx: { cut (no blur over a cut), zoom, gain, vig, grade, leak, scale, turn, fade }
+  show(dt, fx) {
+    T3 += dt; DT = Math.max(dt, .001); if (Q < 0) applyGfx(); updateParts(dt); drawAll(DT); const w = cv.width, h = cv.height, F1 = G.film, p = G.player, d = dirOf(p.yaw, p.pitch), a = w / h, was = F1.was, tn = Math.tan(F1.fov / 2) * 2; let mx = 0, my = 0, mz = 0; F1.was = { yaw: p.yaw, pitch: p.pitch, x: p.x, y: p.y, z: p.z };
+    if (was && fx.real > 0) { const s = Math.min(1, .022 / Math.max(.004, fx.real)); mx = clamp(wrapA(p.yaw - was.yaw) / (tn * a) * s, -.09, .09); my = clamp(-(p.pitch - was.pitch) / tn * s, -.09, .09); mz = clamp(((p.x - was.x) * d[0] + (p.y - was.y) * d[1] + (p.z - was.z) * d[2]) * .05 * s, -.05, .05); }
+    if (!reelT || reelT.w !== w || reelT.h !== h) { if (reelT) gl.deleteTexture(reelT.t); reelT = { w, h, t: tex2(w, h, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, gl.LINEAR) }; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); bindT(7, reelT.t); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h); gl.viewport(0, 0, w, h); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); const u = full(PR.reel, reelT.t), f = fx.fade || [0, 0, 0, 0];
+    gl.uniform4f(u.uMove, mx, my, mz + (fx.zoom || 0), fx.leak || 0); gl.uniform4f(u.uLook, fx.grade, fx.vig, fx.gain, T3 % 17); gl.uniform4f(u.uFade, ...f); gl.uniform2f(u.uTurn, 1 / (fx.scale || 1), fx.turn || 0); gl.uniform2f(u.uRes, w, h); { const s = F1.sign && fx.rays ? project(F1.sign.x, F1.sign.y, F1.sign.z) : null; gl.uniform3f(u.uSun, s ? s[0] : 0, s ? 1 - s[1] : 0, s ? fx.rays : 0); } tri();
+    const c = fx.crest; if (c) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const v = full(PR.crest, c.tex); if (v.uBack) { bindT(6, backT ? backT.t : reelT.t); gl.uniform1i(v.uBack, 6); } gl.uniform4f(v.uGate, c.size, c.turn || 0, c.fill, c.reveal); gl.uniform4f(v.uBg, ...(c.back ? [c.back, 0, 0, 1] : [...(c.bg || [.055, .047, .043]), 0])); gl.uniform3f(v.uGlow, c.glow || 0, c.hot || 0, c.streak || 0); gl.uniform2f(v.uRes, w, h); gl.uniform1f(v.uTime, fx.time || 0); tri(); gl.disable(gl.BLEND); }
+    gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST);
+  },
+  keep() { const o = backT; backT = reelT; reelT = o; },   // the last picture stays, to be seen around the logo
+  // the hand in front of the camera
+  hand(id) { const p = G.player; p.inv = [{ id, n: 1 }]; p.sel = 0; G.film.pov = true; Object.assign(HS, { id, next: id, eq: 1, down: false, last: p.held, sel: 0, t: 1, n: p.actN }); }, swing(k = 'hit') { const p = G.player; p.actN++; p.actK = k; },
+};
 // Worlds from when 3D had Star Shards and a Sky Beacon: every shard, also the ones already in the beacon, is an Ender Eye now.
 function older(data) {
   const OLD = 95, fix = l => { if (l) for (const s of l) if (s && s.id === OLD) s.id = I.EYE; }, pack = b => { if (b && b.p) fix(b.p.inv); if (b) fix(b.loose); }, goals = g => { if (g && g.done) { for (const i of [1, 2, 3]) if (g.done['shard' + i]) g.done['eye' + i] = g.done['shard' + i]; delete g.done.light; } };
@@ -1351,7 +1394,7 @@ NETHER3.bind({ get, setB, ensure, solid, mob, crew, nearest, sees, arrow, hurtAn
 END3.bind({ get, setB, ensure, mob, crew, arrow, hurtAny, hurt3, nearMe, puff, part3, boomFx });
 return {
   chestReady, get openChest() { return (invOpen && chestKey) || (opening && opening.k) || ''; },
-  makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; }, wave() { HERO.swing = 1; },
+  makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; }, wave() { HERO.swing = 1; }, film,
   net: { get, setB, ensure, chunkAt, mob, drop, hurtMob, hitBoat, newBoat, critFx, breakFor, clearB, settle, crumbs, matOf, puff, boomFx, morning, nearMe, isChest, isFurn, isDoor, ck, M3, BASE, get W() { return W; } },
   tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3).filter(k => !M3[k].own && k !== 'fball'), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,
   shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, hurt: hurt3, looted: (x, z) => towersNear(x, z, 3).filter(t => W.chests.has(t.key) && !(W.chests.get(t.key) || []).some(s => s && s.id === I.EYE)).map(t => t.key), get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,

@@ -105,6 +105,11 @@ function sfx(name, arg) {
       case 'breath': grain(0, .9, .22, 700, 'bandpass', .7, .12); grain(.05, .7, .10, 2600, 'bandpass', 1.2, .2); tone(96, .7, 'sawtooth', .04, .6); break;
       case 'blink': tone(980, .16, 'sine', .08, .35); tone(520, .22, 'triangle', .07, 2.2, .03); grain(0, .12, .07, 2400, 'bandpass', 3, .01); break;
       case 'ambEnd': { const f = [49, 55, 61.7, 73.4][Math.random() * 4 | 0]; tone(f, 6, 'sine', .07, 1.01); tone(f * 1.5, 5.5, 'sine', .035, .99, .5); if (Math.random() < .5) tone(f * 8, 2.6, 'sine', .010, .97, 1.4); grain(.4, 4.5, .022, 240, 'bandpass', .8, 1.6); break; }
+      // the click at the end of the film: a switch snaps shut
+      case 'clack': grain(0, .012, .95, 3400, 'bandpass', 1.6, .0005); grain(.001, .05, .5, 900, 'bandpass', 1.2, .001); tone(1750, .018, 'square', .10, .6); tone(120, .07, 'sine', .4, .5); grain(.055, .010, .55, 4600, 'bandpass', 2, .0005); grain(.056, .035, .22, 1300, 'bandpass', 1.4, .001); break;
+      // glass: 0 a crack, 1 a longer one, 2 it breaks and rains down
+      case 'glass': { const n = +arg || 0; if (n < 2) { for (let i = 0; i < 4 + n * 7; i++) { const t = i * (.014 + n * .012) * (1 + Math.random()); grain(t, .016, .55 - i * .03, 3800 + Math.random() * 4200, 'bandpass', 4, .0005); tone(2600 + Math.random() * 3000, .05, 'sine', .035, .9, t); } grain(0, .06, .4, 700, 'bandpass', 1.2, .001); break; }
+        grain(0, .5, .9, 5200, 'highpass', .6, .001); grain(0, .22, .8, 1900, 'bandpass', .8, .001); tone(96, .4, 'sine', .4, .4); for (let i = 0; i < 26; i++) { const t = .02 + Math.pow(Math.random(), 1.6) * 1.5; tone(2200 + Math.random() * 5200, .10 + Math.random() * .2, 'sine', .055 * (1 - t / 1.9), .97, t); if (i % 2) grain(t, .03, .3 * (1 - t / 1.9), 4200 + Math.random() * 4500, 'bandpass', 5, .0005); } break; }
       // the Nether
       case 'gate': tone(92, 2.2, 'sine', .11, 1.5); tone(138, 2, 'triangle', .04, 1.8, .1); tone(276, 1.6, 'sine', .03, .6, .3); grain(0, 1.9, .10, 520, 'bandpass', 3, .5); grain(.3, 1.4, .05, 1900, 'bandpass', 4, .5); break;
       case 'strike': for (let i = 0; i < 2; i++) { grain(i * .05, .03, .3, 4600 + Math.random() * 1500, 'bandpass', 3, .001); tone(1900 + i * 500, .05, 'square', .02, .7, i * .05); } grain(.09, .32, .13, 900, 'bandpass', .7, .04); break;

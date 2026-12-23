@@ -95,7 +95,7 @@ document.addEventListener('click', e => { if (e.target.closest('.bt,.wplay,.kind
 let lastT = performance.now(), acc = 0;
 function frame(now) {
   // menus on a phone do not need every frame: saves battery and heat
-  const rest = !TOUCH ? 0 : STATE === 'paused' ? 60 : STATE === 'title' || invOpen ? 30 : 0; if (rest && now - lastT < rest) { requestAnimationFrame(frame); return; }
+  const rest = !TOUCH || CREDITS.film ? 0 : STATE === 'paused' ? 60 : STATE === 'title' || invOpen ? 30 : 0; if (rest && now - lastT < rest) { requestAnimationFrame(frame); return; }
   const dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
   acc += dt; let n = 0;
   try {

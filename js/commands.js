@@ -44,6 +44,7 @@ const COMMANDS = {
   village: { use: '', d: 'Teleport to the nearest village', args: () => [], run: () => goTo('village') },
   portal: { use: '', d: 'Teleport to the End portal', args: () => [], run: () => goTo('portal') },
   nether: { use: '', d: 'Go to the Nether, with a portal back home', args: () => [], run: () => goTo('nether') },
+  credits: { use: '[film]', d: 'Watch the end credits again, or only the film', args: () => [['film']], run([w]) { setTimeout(() => CREDITS.start(/^film$/i.test(w || '') ? 'film' : '', true), 60); return 'Enjoy the show.'; } },
   spawn: { use: '', d: 'Go back to where you started', args: () => [], run: () => goTo('spawn') },
   locate: { use: '<place>', d: 'Find a landmark', args: () => [GAME3D.PLACES], run([w]) { w = (w || 'tower').toLowerCase(); if (!GAME3D.PLACES.includes(w)) throw new CmdError(`Places: ${GAME3D.PLACES.join(', ')}.`); const r = GAME3D.locate(w); if (!r) throw new CmdError('There is none anywhere near here.'); return `${r.n}: ${r.x} ${r.y} ${r.z} (${r.d} blocks away). Go there with /tp ${r.x} ${r.y} ${r.z}`; } },
   summon: { use: '<creature> [amount]', d: 'Call a creature', args: () => [mobKinds()], run([t, n]) { t = slug(t || ''); if (!mobKinds().includes(t)) throw new CmdError(`Creatures: ${mobKinds().join(', ')}.`); n = clamp(parseInt(n) || 1, 1, 20); GAME3D.summon(CALLED[t] || t, n); return `Summoned ${n} × ${t}.`; } },
