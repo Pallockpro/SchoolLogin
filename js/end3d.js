@@ -59,14 +59,16 @@ function chunk(cx, cz, W) {
 // Two small wells, one on the dragon's island and one on the first island out there, lead to each other.
 const WELL1 = { x: CX - 42, z: CZ }, WELL2 = { x: CX - 236, z: CZ }, FAR = 200;
 // the big islands: [lowest block, highest block] of a column, or null over the void
-function outer(x, z, s) {
-  const d = Math.hypot(x - CX, z - CZ); if (d < FAR - 10) return null; const w = Math.hypot(x - WELL2.x, z - WELL2.z), n = fbm2(x / 92, z / 92, s + 951, 3) + fbm2(x / 23, z / 23, s + 957, 2) * .10; let a = n - .13 - Math.max(0, (FAR + 40 - d) / 50) * .6; a = Math.max(a, (38 + fbm2(x / 15, z / 15, s + 958, 2) * 7 - w) / 38 * .34); if (a <= 0) return null;
-  const mid = TOP + Math.round(fbm2(x / 240, z / 240, s + 952, 2) * 10), soft = Math.min(1, a * 7) * clamp((w - 6) / 14, 0, 1), top = (w < 60 ? Math.round(lerp(TOP, mid, clamp((w - 24) / 30, 0, 1))) : mid) + Math.round(fbm2(x / 33, z / 33, s + 953, 3) * 6 * soft);
+// old: only the ground from before there were more islands. Heights there and the cities stay as they were.
+function outer(x, z, s, old) {
+  const d = Math.hypot(x - CX, z - CZ); if (d < FAR - 10) return null; const w = Math.hypot(x - WELL2.x, z - WELL2.z), n = fbm2(x / 92, z / 92, s + 951, 3) + fbm2(x / 23, z / 23, s + 957, 2) * .10; let a = n - .13 - Math.max(0, (FAR + 40 - d) / 50) * .6; a = Math.max(a, (38 + fbm2(x / 15, z / 15, s + 958, 2) * 7 - w) / 38 * .34); if (a <= 0 && old) return null; const a0 = Math.max(0, a); a += .065; if (a <= 0) return null;
+  const mid = TOP + Math.round(fbm2(x / 240, z / 240, s + 952, 2) * 10), soft = Math.min(1, a0 * 7) * clamp((w - 6) / 14, 0, 1), top = (w < 60 ? Math.round(lerp(TOP, mid, clamp((w - 24) / 30, 0, 1))) : mid) + Math.round(fbm2(x / 33, z / 33, s + 953, 3) * 6 * soft);
   return [Math.max(4, Math.round(top - 2 - Math.pow(a, .62) * 34 - Math.abs(fbm2(x / 7, z / 7, s + 954, 2)) * 5)), top];
 }
-// little ones that float at any height: at most one in each square of 44 blocks
-function islets(x, z, s, f) {
-  const gx = F(x / 44), gz = F(z / 44); for (let i = gx - 1; i <= gx + 1; i++) for (let j = gz - 1; j <= gz + 1; j++) { if (hash2(i, j, s + 961) > .42) continue; const cx = (i + .2 + hash2(i, j, s + 962) * .6) * 44, cz = (j + .2 + hash2(i, j, s + 963) * .6) * 44, r = 3.5 + hash2(i, j, s + 964) * 6.5; if (Math.hypot(cx - CX, cz - CZ) < FAR || Math.hypot(cx - WELL2.x, cz - WELL2.z) < 50) continue; const d = Math.hypot(x - cx, z - cz) / (r * (1 + noise2(x / 5, z / 5, s + 966) * .25)); if (d >= 1) continue; const y = 22 + hash2(i, j, s + 965) * 50, k = Math.sqrt(1 - d * d); f(Math.round(y - k * r * .95), Math.round(y + k * r * .22)); }
+// little ones that float at any height, at most one in each square: a layer of bigger and a layer of smaller ones
+function islets(x, z, s, f) { some(x, z, s, f, 44, .42, 3.5, 6.5); some(x, z, s + 5000, f, 29, .5, 2.2, 4); }
+function some(x, z, s, f, sq, odds, small, more) {
+  const gx = F(x / sq), gz = F(z / sq); for (let i = gx - 1; i <= gx + 1; i++) for (let j = gz - 1; j <= gz + 1; j++) { if (hash2(i, j, s + 961) > odds) continue; const cx = (i + .2 + hash2(i, j, s + 962) * .6) * sq, cz = (j + .2 + hash2(i, j, s + 963) * .6) * sq, r = small + hash2(i, j, s + 964) * more; if (Math.hypot(cx - CX, cz - CZ) < FAR || Math.hypot(cx - WELL2.x, cz - WELL2.z) < 50) continue; const d = Math.hypot(x - cx, z - cz) / (r * (1 + noise2(x / 5, z / 5, s + 966) * .25)); if (d >= 1) continue; const y = 22 + hash2(i, j, s + 965) * 50, k = Math.sqrt(1 - d * d); f(Math.round(y - k * r * .95), Math.round(y + k * r * .22)); }
 }
 const surface = (x, z, s) => { const l = Math.hypot(x - CX, z - CZ) < 90 ? land(x, z, s) : null; if (l) return l.top; const o = outer(x, z, s); return o ? o[1] : 0; };
 // a starvine: it branches as it climbs, and every tip carries a bloom
@@ -76,7 +78,7 @@ function vine(put, R, x, y, z) { const grow = (x, y, z, n) => { const h = 1 + (R
 const SQ = 24, GAP = 7, found = new Map();
 function cityIn(rx, rz, s) {
   const k = s + ':' + rx + ',' + rz; if (found.has(k)) return found.get(k); let me = null;
-  for (let t = 0; t < 9 && !me; t++) { const n = SQ - GAP, x = CX + (rx * SQ + (hash2(rx, rz, s + 811 + t * 3) * n | 0)) * 16 + 8, z = CZ + (rz * SQ + (hash2(rx, rz, s + 812 + t * 3) * n | 0)) * 16 + 8; if (Math.hypot(x - CX, z - CZ) < FAR + 90) continue; const ys = [[0, 0], [6, 6], [-6, 6], [6, -6], [-6, -6]].map(([a, b]) => outer(x + a, z + b, s)); if (ys.some(q => !q)) continue; const lo = Math.min(...ys.map(q => q[1])), hi = Math.max(...ys.map(q => q[1])); if (hi - lo > 4 || hi > 56) continue; const R = mulberry32((hash2(rx, rz, s + 813) * 4294967296) | 0); me = { x, z, y: hi, rot: R() * 4 | 0, floors: hi > 50 ? 2 : 2 + (R() * 2 | 0), len: 9 + (R() * 6 | 0), wing: R() < .75, ship: R() < .7, k: R() * 1e9 | 0 }; }
+  for (let t = 0; t < 9 && !me; t++) { const n = SQ - GAP, x = CX + (rx * SQ + (hash2(rx, rz, s + 811 + t * 3) * n | 0)) * 16 + 8, z = CZ + (rz * SQ + (hash2(rx, rz, s + 812 + t * 3) * n | 0)) * 16 + 8; if (Math.hypot(x - CX, z - CZ) < FAR + 90) continue; const ys = [[0, 0], [6, 6], [-6, 6], [6, -6], [-6, -6]].map(([a, b]) => outer(x + a, z + b, s, true)); if (ys.some(q => !q)) continue; const lo = Math.min(...ys.map(q => q[1])), hi = Math.max(...ys.map(q => q[1])); if (hi - lo > 4 || hi > 56) continue; const R = mulberry32((hash2(rx, rz, s + 813) * 4294967296) | 0); me = { x, z, y: hi, rot: R() * 4 | 0, floors: hi > 50 ? 2 : 2 + (R() * 2 | 0), len: 9 + (R() * 6 | 0), wing: R() < .75, ship: R() < .7, k: R() * 1e9 | 0 }; }
   if (found.size > 4000) found.clear(); found.set(k, me); return me;
 }
 function cities(x, z, d, s) { const g = SQ * 16, a = []; for (let i = F((x - CX - d) / g); i <= F((x - CX + d) / g); i++) for (let j = F((z - CZ - d) / g); j <= F((z - CZ + d) / g); j++) { const q = cityIn(i, j, s); if (q && Math.abs(q.x - x) <= d && Math.abs(q.z - z) <= d) a.push(q); } return a; }
