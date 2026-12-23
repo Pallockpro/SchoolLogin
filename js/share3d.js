@@ -13,7 +13,7 @@
 //  the same stack can never double it, and nothing gets lost.
 // =====================================================================
 const SHARE = (() => {
-const KINDS = ['pig', 'cow', 'sheep', 'chicken', 'settler', 'grubber', 'thornback', 'skitter', 'boomcap', 'ender', 'dragon', 'crystal'], SIGHT = 60, r2 = v => Math.round(v * 100) / 100;
+const KINDS = ['pig', 'cow', 'sheep', 'chicken', 'settler', 'grubber', 'thornback', 'skitter', 'boomcap', 'ender', 'dragon', 'crystal', 'zpig', 'ashen', 'blaze', 'ghast', 'magma', 'magmini', 'fball'], SIGHT = 60, r2 = v => Math.round(v * 100) / 100;
 let role = '', me = 0, hostId = 0, ids = 0;              // '' alone, 'host' or 'guest'
 const net = () => GAME3D.net, send = (to, m, loose) => NET.relay(to, m, loose), all = (m, loose) => send('*', m, loose);
 const to = (id, m, loose) => { if (id && role) send(id, m, loose); }, tell = m => send(0, m);   // tell the host
@@ -103,7 +103,7 @@ function closed() { if (role === 'guest' && box && !box.shut) { check(); box.shu
 let snapT = 0, itemT = 0, clockT = 0, lootT = 0; const told = new Map();   // player id → last item list
 const nid = m => m.nid || (m.nid = ++ids);
 function creaturesFor(o) {
-  const l = [], b = []; for (const m of G.mobs) { if (m.dead || !(m.d.own ? END3.inside(o) : near(o, m.x, m.y, m.z, SIGHT))) continue; l.push(nid(m), KINDS.indexOf(m.type), r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), Math.ceil(m.hp), (m.hurtT > 0 ? 1 : 0) | (m.dying ? 2 : 0) | (m.fuse > 0 ? 4 : 0) | (m.onGround ? 8 : 0) | (m.burn > 0 ? 16 : 0) | (m.mad > 0 ? 32 : 0), r2(m.hy || 0), r2(m.nod || 0)); }
+  const l = [], b = []; for (const m of G.mobs) { if (m.dead || !(m.d.own ? END3.inside(o) : near(o, m.x, m.y, m.z, m.d.far || SIGHT))) continue; l.push(nid(m), KINDS.indexOf(m.type), r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), Math.ceil(m.hp), (m.hurtT > 0 ? 1 : 0) | (m.dying ? 2 : 0) | (m.fuse > 0 ? 4 : 0) | (m.onGround ? 8 : 0) | (m.burn > 0 ? 16 : 0) | (m.mad > 0 ? 32 : 0), r2(m.hy || 0), r2(m.nod || 0)); }
   for (const q of G.boats) if (!q.dead && near(o, q.x, q.y, q.z, SIGHT)) b.push(nid(q), r2(q.x), r2(q.y), r2(q.z), r2(q.yaw)); const open = new Set(); const own = GAME3D.openChest; if (own) open.add(own); for (const [k, v] of viewers) if (net().W.chests.get(k) && [...v.keys()].some(id => id !== o.id)) open.add(k); return { t: 'm', s: Math.round(performance.now()), l, b, o: [...open] };
 }
 function itemsFor(o) { const l = []; for (const d of G.drops) if (!d.dead && near(o, d.x, d.y, d.z, 40)) l.push([nid(d), d.slot.id, d.slot.n, d.slot.d === undefined ? -1 : d.slot.d, r2(d.x), r2(d.y), r2(d.z)]); return l; }
@@ -114,7 +114,7 @@ function hostTick(dt) {
   for (const b of G.boats) b.rider = null; for (const o of PLAYERS3.list) if (o.boatId) { const b = G.boats.find(q => q.nid === o.boatId); if (b) seat(b, o); }
   const seen = [...PLAYERS3.list].filter(o => o.seen); if (snapT <= 0) { snapT = .1; for (const o of seen) send(o.id, creaturesFor(o), true); }
   if (itemT <= 0) { itemT = .1; for (const o of seen) { const l = itemsFor(o), s = JSON.stringify(l), q = told.get(o.id); if (!q || q.s !== s || q.t++ > 20) { told.set(o.id, { s, t: 0 }); send(o.id, { t: 'd', l }); } } }
-  if (clockT <= 0) { clockT = 3; all({ t: 'c', time: G.time, day: G.dayCount, sh: G.eyes, end: G.end.dead, mode: G.creative ? 1 : 0 }); } if (lootT <= 0) { lootT = 8; for (const o of seen) { const l = lootFor(o); if (l.join() !== o.lootWas) { o.lootWas = l.join(); send(o.id, { t: 'loot', l }); } } }
+  if (clockT <= 0) { clockT = 3; all({ t: 'c', time: G.time, day: G.dayCount, sh: G.eyes, end: G.end.dead, mode: G.creative ? 1 : 0, g: net().W.gates }); } if (lootT <= 0) { lootT = 8; for (const o of seen) { const l = lootFor(o); if (l.join() !== o.lootWas) { o.lootWas = l.join(); send(o.id, { t: 'loot', l }); } } }
   if (sleepers.size) { const up = [G.player.alive && 0, ...seen.filter(o => o.alive).map(o => o.id)].filter(q => q !== false); if (up.every(q => sleepers.has(q))) { sleepers.clear(); if (G.time > .3) G.dayCount++; G.time = .012; all({ t: 'dawn', time: G.time, day: G.dayCount }); dawn(); } }
 }
 const seat = (b, o) => { b.rider = o; b.x = o.x; b.y = o.y - .1; b.z = o.z; b.yaw = o.boat ? o.boat.yaw : b.yaw; b.vx = b.vy = b.vz = 0; };
@@ -135,7 +135,7 @@ function glide(o, t) { const s = o.snaps; if (!s || !s.length) return; while (s.
 function creatures(dt) {
   if (clock.base === null) return; const t = clock.time(); for (const m of G.mobs) {
     m.hurtT -= dt; if (m.dying) { m.dying += dt; m.hurtT = .2; if (m.dying > (m.d.boss ? 6.1 : .85)) { m.dead = true; net().puff(m.x, m.y + .35, m.z, 16, ['#ffffff', '#dfe6f2', '#c1cadb'], 2.4, -1.5); sfxAt(net().nearMe(m.x, m.y, m.z), 'pop'); } } const x = m.x, z = m.z; glide(m, t); const v = Math.min(9, Math.hypot(m.x - x, m.z - z) / dt); m.v2 = lerp(m.v2 || 0, v, Math.min(1, dt * 10)); m.vx = m.vz = 0;
-    m.anim += m.v2 * dt * 3.2; m.gait += (clamp(m.v2 / 2, 0, 1) - m.gait) * Math.min(1, dt * 9); if (m.lit && !m.fuse) sfxAt(net().nearMe(m.x, m.y, m.z), 'fuse'); m.fuse = m.lit ? m.fuse + dt : Math.max(0, m.fuse - dt * 1.4); const k = Math.min(1, dt * 8); m.hy = lerp(m.hy || 0, m.hyT || 0, k); m.nod = lerp(m.nod || 0, m.nodT || 0, k);
+    m.anim += m.v2 * dt * 3.2; m.gait += (clamp(m.v2 / 2, 0, 1) - m.gait) * Math.min(1, dt * 9); if (m.lit && !m.fuse && m.type === 'boomcap') sfxAt(net().nearMe(m.x, m.y, m.z), 'fuse'); m.fuse = m.lit ? m.fuse + dt : Math.max(0, m.fuse - dt * 1.4); const k = Math.min(1, dt * 8); m.hy = lerp(m.hy || 0, m.hyT || 0, k); m.nod = lerp(m.nod || 0, m.nodT || 0, k);
   }
   for (const b of G.boats) { b.rider = null; if (b !== G.player.boat) glide(b, t); } for (const o of PLAYERS3.list) if (o.boatId) { const b = floats.get(o.boatId); if (b && b !== G.player.boat) seat(b, o); }
 }
@@ -146,7 +146,7 @@ function things(dt) { for (const d of G.drops) { d.age += dt; d.a += dt * 1.8; c
 //  Arrows: everyone sees them fly, the host decides what they hit
 // ---------------------------------------------------------------------
 let shots = 0;
-function arrow(a) { if (!role) return; const p = [a.x, a.y, a.z, a.vx, a.vy, a.vz].map(v => Math.round(v * 1000) / 1000); if (role === 'guest') { a.ghost = true; a.c = ++shots; tell({ t: 'arw', p, dmg: a.dmg, c: a.c, k: a.crit ? 1 : 0 }); } else all({ t: 'a', n: nid(a), p, f: a.fire ? 1 : 0, m: a.mob ? 1 : 0, k: a.crit ? 1 : 0, by: a.by || me, c: a.c || 0 }); }
+function arrow(a) { if (!role) return; const p = [a.x, a.y, a.z, a.vx, a.vy, a.vz].map(v => Math.round(v * 1000) / 1000); if (role === 'guest') { a.ghost = true; a.c = ++shots; tell({ t: 'arw', p, dmg: a.dmg, c: a.c, k: a.crit ? 1 : 0 }); } else all({ t: 'a', n: nid(a), p, f: a.fire | 0, m: a.mob ? 1 : 0, k: a.crit ? 1 : 0, by: a.by || me, c: a.c || 0 }); }
 function landed(a) { if (role === 'host' && a.nid) all({ t: 'ax', n: a.nid }); }
 
 // ---------------------------------------------------------------------
@@ -180,13 +180,16 @@ const HOST = {   // from a guest, o is who
   arw(o, m) { if (!Array.isArray(m.p) || !m.p.every(Number.isFinite)) return; const [x, y, z, vx, vy, vz] = m.p, a = { x, y, z, vx, vy, vz, dmg: clamp(+m.dmg || 1, 1, 12), t: 0, by: o.id, c: m.c | 0, crit: !!m.k }; G.proj.push(a); arrow(a); sfxAt(net().nearMe(x, y, z), 'bow', .8); },
   drop(o, m) { const s = clean(m.s); if (s && Array.isArray(m.p) && m.p.every(Number.isFinite)) net().drop(m.p[0], m.p[1], m.p[2], s, m.p[3], m.p[4], m.p[5], clamp(+m.w || .4, .2, 3)); },
   bag(o, m) { if (m.b && m.b.p && Array.isArray(m.b.p.inv)) net().W.folk.set(o.name.toLowerCase(), m.b); }, bput(o, m) { if (Array.isArray(m.p) && m.p.every(Number.isFinite) && G.boats.length < 60) G.boats.push(net().newBoat(...m.p)); }, hitb(o, m) { const b = G.boats.find(q => q.nid === m.n); if (b) net().hitBoat(b); },
+  strike(o, m) { if (xyz(m) && near(o, m.x, m.y, m.z, 12)) { net().ensure(m.x >> 4, m.z >> 4); NETHER3.strike(m.x, m.y, m.z); } },
+  // somebody stands in a Nether portal: find or build the other side, and let them see it before they arrive
+  warp(o, m) { const [x, y, z] = Array.isArray(m.p) ? m.p : []; if (![x, y, z].every(Number.isInteger) || !near(o, x, y, z, 12)) return; net().ensure(x >> 4, z >> 4); const to = NETHER3.gateAt(x, y, z) && NETHER3.leads(x, y, z); if (batch.length) { all({ t: 'b', l: batch }); batch = []; } send(o.id, { t: 'warped', p: to || null }); },
   eye(o, m) { if (!xyz(m) || !near(o, m.x, m.y, m.z, 12)) return; net().ensure(m.x >> 4, m.z >> 4); if (!END3.putEye(m.x, m.y, m.z)) send(o.id, { t: 'give', s: newSlot(I.EYE, 1) }); }, bed(o, m) { m.on ? sleepers.add(o.id) : sleepers.delete(o.id); },
 };
 const GUEST = {   // from the host
   b(m) { for (let i = 0; i < m.l.length; i += 4) put(m.l[i], m.l[i + 1], m.l[i + 2], m.l[i + 3]); }, m: onCreatures, d: onItems, box: onBox, give: m => gain(m.s), hurt: m => GAME3D.hurt(m.dmg, m.why, m.dx, m.dz), kill(m) { G.stats.kills++; GOALS3.on('kill', m.k); }, boom: m => net().boomFx(m.x, m.y, m.z),
-  fx(m) { if (m.by === me) return; const N = net(), d = N.nearMe(m.x, m.y, m.z); if (d < 24) { N.crumbs(m.x, m.y, m.z, m.id, 26); sfxAt(d, 'break', N.matOf(m.id)); } }, a(m) { if (m.by === me) { const g = G.proj.find(q => q.ghost && q.c === m.c && !q.nid); if (g) { g.nid = m.n; return; } } const [x, y, z, vx, vy, vz] = m.p; G.proj.push({ x, y, z, vx, vy, vz, t: 0, ghost: true, nid: m.n, mob: !!m.m, fire: !!m.f, crit: !!m.k }); if (!m.f) sfxAt(net().nearMe(x, y, z), 'bow', .8); },
-  ax(m) { const a = G.proj.find(q => q.nid === m.n); if (a) a.dead = true; }, c(m) { const d = m.time - G.time; G.time = Math.abs(d) > .003 && Math.abs(d) < .997 ? m.time : G.time + (Math.abs(d) < .5 ? d * .3 : 0); G.dayCount = m.day; if (!!m.mode !== !!G.creative) { G.creative = !!m.mode; if (!G.creative) G.player.fly = false; toast(`Game mode: ${G.creative ? 'Creative' : 'Survival'}`, '#a5f3fc', 3); } G.eyes = m.sh | 0; if (m.end) G.end.dead = 1; },
-  sh(m) { G.eyes = m.n | 0; }, end(m) { END3.on(m.k, m.p); }, dawn(m) { G.time = m.time; G.dayCount = m.day; dawn(); }, loot(m) { for (const k of m.l) if (!box || box.k !== k) net().W.chests.set(k, []); },
+  fx(m) { if (m.by === me) return; const N = net(), d = N.nearMe(m.x, m.y, m.z); if (d < 24) { N.crumbs(m.x, m.y, m.z, m.id, 26); sfxAt(d, 'break', N.matOf(m.id)); } }, a(m) { if (m.by === me) { const g = G.proj.find(q => q.ghost && q.c === m.c && !q.nid); if (g) { g.nid = m.n; return; } } const [x, y, z, vx, vy, vz] = m.p; G.proj.push({ x, y, z, vx, vy, vz, t: 0, ghost: true, nid: m.n, mob: !!m.m, fire: m.f | 0, crit: !!m.k }); if (!m.f) sfxAt(net().nearMe(x, y, z), 'bow', .8); },
+  ax(m) { const a = G.proj.find(q => q.nid === m.n); if (a) a.dead = true; }, c(m) { const d = m.time - G.time; G.time = Math.abs(d) > .003 && Math.abs(d) < .997 ? m.time : G.time + (Math.abs(d) < .5 ? d * .3 : 0); G.dayCount = m.day; if (!!m.mode !== !!G.creative) { G.creative = !!m.mode; if (!G.creative) G.player.fly = false; toast(`Game mode: ${G.creative ? 'Creative' : 'Survival'}`, '#a5f3fc', 3); } G.eyes = m.sh | 0; if (m.end) G.end.dead = 1; if (Array.isArray(m.g)) net().W.gates = m.g; },
+  neth(m) { NETHER3.on(m.k, m.p); }, warped(m) { NETHER3.go(m.p); }, sh(m) { G.eyes = m.n | 0; }, end(m) { END3.on(m.k, m.p); }, dawn(m) { G.time = m.time; G.dayCount = m.day; dawn(); }, loot(m) { for (const k of m.l) if (!box || box.k !== k) net().W.chests.set(k, []); },
 };
 let waiting = null;   // messages that came before the world was ready
 function take(from, m) {
@@ -201,11 +204,11 @@ function take(from, m) {
 function meet(info) { const o = PLAYERS3.add(info.id, info); NET.skinFor(info).then(k => { o.skin = k; }); return o; }
 function welcome(info) { // the host sends the whole world to somebody new
   const W = net().W, p = G.player, you = W.folk.get(info.name.toLowerCase()) || null, at = you ? you.p : p, edits = [...W.edits].map(([k, m]) => { const l = []; for (const [i, id] of m) l.push(i, id); return [k, l]; }); meet(info); told.delete(info.id);
-  send(info.id, { t: 'world', seed: W.seed, gen: W.gen, mode: G.creative ? 'creative' : 'survival', title: CUR ? CUR.name : 'World', time: G.time, day: G.dayCount, eyes: G.eyes, end: G.end.dead, at: END3.inside(p) ? [W.home.x, W.home.y, W.home.z] : [p.x, p.y, p.z], you, edits, loot: lootFor(at) });
+  send(info.id, { t: 'world', seed: W.seed, gen: W.gen, mode: G.creative ? 'creative' : 'survival', title: CUR ? CUR.name : 'World', time: G.time, day: G.dayCount, eyes: G.eyes, end: G.end.dead, gates: W.gates, at: END3.inside(p) || NETHER3.inside(p) ? [W.home.x, W.home.y, W.home.z] : [p.x, p.y, p.z], you, edits, loot: lootFor(at) });
 }
 function arrive(m) {
   const inv = new Array(36).fill(null); if (m.mode === 'creative') [T.GRASS, T.COBBLE, T.PLANKS, T.LOG, T.GLASS, T.BRICK, T.LAMP, T.PLEAVES, T.TORCH].forEach((id, i) => { inv[i] = newSlot(id, 64); });
-  const y = m.you, player = y ? y.p : { x: m.at[0], y: m.at[1] + .1, z: m.at[2], yaw: 0, pitch: -.1, hp: 20, food: 20, inv, arm: [null, null, null, null], sel: 0, air: 10, fly: false }, data = { edits: new Map(m.edits.map(([k, l]) => { const e = new Map(); for (let i = 0; i < l.length; i += 2) e.set(l[i], l[i + 1]); return [k, e]; })), chests: new Map(m.loot.map(k => [k, []])), furn: new Map(), crops: new Map(), boats: [], mobs: [], drops: [], seen: [], time: m.time, dayCount: m.day, run: 0, eyes: m.eyes | 0, end: Object.assign(END3.start(), { dead: m.end ? 1 : 0 }), player, loose: y ? y.loose : [], goals: y && y.goals || { done: {}, c: {} }, tut: y && y.tut || {}, stats: y && y.stats || { kills: 0, mined: 0, crafted: 0, placed: 0 } }; if (y && y.spawn) data.spawn = y.spawn;
+  const y = m.you, player = y ? y.p : { x: m.at[0], y: m.at[1] + .1, z: m.at[2], yaw: 0, pitch: -.1, hp: 20, food: 20, inv, arm: [null, null, null, null], sel: 0, air: 10, fly: false }, data = { edits: new Map(m.edits.map(([k, l]) => { const e = new Map(); for (let i = 0; i < l.length; i += 2) e.set(l[i], l[i + 1]); return [k, e]; })), chests: new Map(m.loot.map(k => [k, []])), furn: new Map(), crops: new Map(), boats: [], mobs: [], drops: [], seen: [], time: m.time, dayCount: m.day, run: 0, eyes: m.eyes | 0, end: Object.assign(END3.start(), { dead: m.end ? 1 : 0 }), gates: m.gates || [], player, loose: y ? y.loose : [], goals: y && y.goals || { done: {}, c: {} }, tut: y && y.tut || {}, stats: y && y.stats || { kills: 0, mined: 0, crafted: 0, placed: 0 } }; if (y && y.spawn) data.spawn = y.spawn;
   waiting = []; reset(); launch({ id: 'remote', name: m.title, kind: '3d', mode: m.mode, seed: m.seed, gen: m.gen, remote: true, fresh: !y }, data);
 }
 // the world is there: catch up on what happened while it was built
@@ -225,7 +228,7 @@ function eyes(n) { if (role === 'host') all({ t: 'sh', n }); }
 return {
   get role() { return role; }, get me() { return me; }, get hostId() { return hostId; }, get lids() { return role === 'host' ? [...viewers.keys()].filter(k => net().W.chests.get(k)) : lids; },   // chests that others have open get loading() { return !!waiting; },
   block, used(id) { if (role === 'guest') used.push(id); }, brk(x, y, z, h) { tell({ t: 'brk', x, y, z, h }); }, fx(x, y, z, id, by) { if (role === 'host') all({ t: 'fx', x, y, z, id, by: by || me }); }, boom(x, y, z) { if (role === 'host') all({ t: 'boom', x, y, z }); },
-  tell, to, take, tick, look, gone, check, closed, creatures, things, simmer, arrow, landed, bed, eyes, end(k, p) { if (role === 'host') all({ t: 'end', k, p }); }, started, farewell, host, guest, stop, came, left, meet,
+  tell, to, take, tick, look, gone, check, closed, creatures, things, simmer, arrow, landed, bed, eyes, end(k, p) { if (role === 'host') all({ t: 'end', k, p }); }, nether(k, p) { if (role === 'host') all({ t: 'neth', k, p }); }, started, farewell, host, guest, stop, came, left, meet,
   hurt(o, dmg, why, dx, dz) { send(o.id, { t: 'hurt', dmg, why, dx, dz }); }, named(title) { if (role === 'host') all({ t: 'named', title }); }, crit(m) { if (role) all({ t: 'crit', p: [r2(m.x), r2(m.y), r2(m.z), m.h] }); }, ouch(k) { if (role) all({ t: 'ouch', k }); }, hit(o, dmg, dx, dz) { o.hurtT = .3; send(o.id, { t: 'hit', dmg, dx, dz }); }, fits: (o, id) => o.room === 1 || (Array.isArray(o.room) && o.room.includes(id)), nameOf: id => { const o = PLAYERS3.get(id); return o ? o.name : role === 'host' && !id ? NET.name : 'a player'; },
   died(why) { if (role) { const x = `${NET.name} was beaten by ${why}`; all({ t: 'sys', x }); say(x, 'sys'); } }, dbg: { viewers, change, get box() { return box; }, clock },
 };

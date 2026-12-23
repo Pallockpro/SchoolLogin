@@ -105,6 +105,16 @@ function sfx(name, arg) {
       case 'breath': grain(0, .9, .22, 700, 'bandpass', .7, .12); grain(.05, .7, .10, 2600, 'bandpass', 1.2, .2); tone(96, .7, 'sawtooth', .04, .6); break;
       case 'blink': tone(980, .16, 'sine', .08, .35); tone(520, .22, 'triangle', .07, 2.2, .03); grain(0, .12, .07, 2400, 'bandpass', 3, .01); break;
       case 'ambEnd': { const f = [49, 55, 61.7, 73.4][Math.random() * 4 | 0]; tone(f, 6, 'sine', .07, 1.01); tone(f * 1.5, 5.5, 'sine', .035, .99, .5); if (Math.random() < .5) tone(f * 8, 2.6, 'sine', .010, .97, 1.4); grain(.4, 4.5, .022, 240, 'bandpass', .8, 1.6); break; }
+      // the Nether
+      case 'gate': tone(92, 2.2, 'sine', .11, 1.5); tone(138, 2, 'triangle', .04, 1.8, .1); tone(276, 1.6, 'sine', .03, .6, .3); grain(0, 1.9, .10, 520, 'bandpass', 3, .5); grain(.3, 1.4, .05, 1900, 'bandpass', 4, .5); break;
+      case 'strike': for (let i = 0; i < 2; i++) { grain(i * .05, .03, .3, 4600 + Math.random() * 1500, 'bandpass', 3, .001); tone(1900 + i * 500, .05, 'square', .02, .7, i * .05); } grain(.09, .32, .13, 900, 'bandpass', .7, .04); break;
+      case 'fizz': grain(0, .5, .2, 4200, 'highpass', .6, .01); grain(0, .25, .09, 1500, 'bandpass', 1, .01); break;
+      case 'lavapop': tone(150 + Math.random() * 70, .1, 'sine', .16, 1.9); grain(.01, .09, .12, 480, 'lowpass', 1, .006); break;
+      case 'crackle': for (let i = 0; i < 4; i++) grain(i * .05 + Math.random() * .04, .02, .13, 1700 + Math.random() * 2600, 'bandpass', 3, .001); grain(0, .3, .05, 500, 'lowpass', .7, .08); break;
+      case 'spit': grain(0, .42, .3, 760, 'bandpass', .7, .015); grain(0, .2, .14, 2600, 'bandpass', 1, .01); tone(210, .3, 'sawtooth', .035, .4); break;
+      case 'squish': tone(130 + Math.random() * 40, .13, 'sine', .16, .5); grain(0, .11, .2, 460, 'lowpass', 1, .012); grain(.03, .07, .1, 1200, 'bandpass', 2.5, .01); break;
+      case 'ambNether': { const f = [41, 46, 52][Math.random() * 3 | 0]; tone(f, 5.5, 'sine', .09, .9); tone(f * 2.02, 4.6, 'triangle', .018, .86, .6); grain(.2, 4.6, .03, 170 + Math.random() * 120, 'bandpass', 1.4, 1.8); if (Math.random() < .35) tone(f * 7, 1.9, 'sine', .010, .7, 1.2); break; }
+      case 'ambLava': grain(0, 2.6, .05, 210, 'lowpass', 1, .9); for (let i = 0; i < 3; i++) tone(120 + Math.random() * 80, .12, 'sine', .05, 1.8, .4 + i * .5 + Math.random() * .3); break;
       case 'thump': if (recorded('thump', .62)) break; tone(168, .085, 'sine', .34, .4); grain(0, .055, .36, 620, 'lowpass', .8, .001); grain(.003, .03, .26, 1750 + Math.random() * 500, 'bandpass', 1.1, .001); break;
       case 'knock': if (recorded('knock', .7)) { grain(.02, .16, .07, 900, 'bandpass', .7, .03); break; } tone(132, .13, 'sine', .4, .36); grain(0, .08, .4, 480, 'lowpass', .8, .001); grain(.004, .045, .28, 1300, 'bandpass', .9, .001); grain(.02, .16, .09, 900, 'bandpass', .7, .03); break;
       case 'weak': grain(0, .04, .16, 700, 'lowpass', .8, .002); tone(140, .05, 'sine', .1, .6); break;
@@ -122,6 +132,11 @@ function sfx(name, arg) {
         else if (k === 'skitter') { grain(0, .13 * l, .15, 3600 * p, 'bandpass', 1.4, .008); grain(.05, .1 * l, .1, 5400 * p, 'highpass', .8, .01); tone(1500 * p, .06, 'square', .014, .5); }
         else if (k === 'thornback') { for (let i = 0; i < 5; i++) grain(i * .026, .022, .2, 1900 + Math.random() * 900, 'bandpass', 5, .001); tone(236 * p, .16 * l, 'sawtooth', .04, .55); }
         else if (k === 'boomcap') { grain(0, .16 * l, .17, 900 * p, 'bandpass', .9, .02); tone(300 * p, .15 * l, 'triangle', .1, .5); }
+        else if (k === 'zpig') { tone(238 * p, .16 * l, 'sawtooth', .055, .6); tone(356 * p, .10 * l, 'square', .018, .55, .03); grain(.01, .2 * l, .09, 760, 'bandpass', 4, .02); grain(.08, .14 * l, .06, 1500, 'bandpass', 3, .03); }
+        else if (k === 'ashen') { for (let i = 0; i < (d ? 7 : 4); i++) { grain(i * .036 + Math.random() * .01, .03, .22, 1300 + Math.random() * 1500, 'bandpass', 6, .001); tone((760 + Math.random() * 420) * p, .035, 'triangle', .05, .7, i * .036); } }
+        else if (k === 'blaze') { tone(520 * p, .22 * l, 'sawtooth', .03, .55); tone(1240 * p, .16 * l, 'triangle', .05, .8); grain(0, .34 * l, .16, 1900, 'bandpass', 1.2, .02); grain(.05, .3 * l, .08, 4200, 'highpass', .8, .04); }
+        else if (k === 'ghast') { tone(640 * p, .7 * l, 'sine', .11, d ? .4 : 1.35); tone(655 * p, .66 * l, 'triangle', .05, d ? .42 : 1.3, .03); tone(960 * p, .4 * l, 'sine', .035, .7, .16); grain(0, .6 * l, .035, 1300, 'bandpass', 5, .15); }
+        else if (k === 'magma' || k === 'magmini') { const q = k === 'magma' ? 1 : 1.6; tone(140 * p * q, .16 * l, 'sine', .2, .5); grain(0, .14 * l, .24, 520 * q, 'lowpass', 1, .008); grain(.04, .09, .12, 1300 * q, 'bandpass', 2.5, .01); }
         else if (k === 'dragon') { tone(74 * p, .5 * l, 'sawtooth', .13, .6); tone(111 * p, .42 * l, 'square', .04, .55, .02); grain(0, .4 * l, .26, 520, 'bandpass', 1.1, .03); grain(.04, .3 * l, .12, 1700, 'bandpass', 2.2, .04); }
         else if (k === 'crystal') { for (let i = 0; i < 5; i++) { tone(1400 + Math.random() * 2200, .22, 'sine', .04, .8, i * .02); grain(i * .016, .05, .12, 3500 + Math.random() * 3500, 'bandpass', 4, .001); } }
         else if (k === 'ender') { for (let i = 0; i < 4; i++) tone((d ? 300 : 210) * p * (1 + (i & 1) * .22), .1 * l, 'triangle', .09, d ? 1.25 : .7, i * .075); grain(0, .3 * l, .05, 900, 'bandpass', 6, .05); if (d) tone(620 * p, .5, 'sawtooth', .025, .45, .05); }

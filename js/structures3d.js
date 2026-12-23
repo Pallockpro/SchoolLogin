@@ -19,6 +19,7 @@ const KINDS = {
   camp: { sp: 30, sep: 8, salt: 701, r: 7, flat: 2, in: [MEADOW, FOREST, DESERT], odds: .7 },
   mine: { sp: 18, sep: 6, salt: 809, r: 44, flat: 5, in: [MEADOW, FOREST, HIGH, BLOSSOM, SNOW], odds: .6 },
   dungeon: { sp: 6, sep: 2, salt: 907, r: 6, flat: 99, in: [MEADOW, FOREST, SNOW, DESERT, HIGH, BLOSSOM], odds: .45, under: true },
+  ruinedportal: { sp: 20, sep: 7, salt: 1009, r: 7, flat: 3, in: [MEADOW, FOREST, SNOW, DESERT, HIGH, BLOSSOM], odds: .9, tries: 4 },
 };
 const ORDER = Object.keys(KINDS), col = { h: 0, b: 0 }; let W = null, column = null;
 const at = (x, z) => { const c = column(x, z); col.h = c.h; col.b = c.b; return col; }, H0 = (x, z) => column(x, z).h, rnd = s => mulberry32((hash2(s.x, s.z, W.seed + KINDS[s.kind].salt) * 4294967296) | 0);
@@ -172,6 +173,8 @@ BUILD.strong = (s, c) => {
   for (let y = 4; y <= top; y++) for (let x = -1; x <= 1; x++) for (let z = -4; z <= -2; z++) P.set(x, y, z, x === 0 && z === -3 ? 0 : mix()); for (let y = 0; y <= top; y++) P.set(0, y, -3, T.LADDER); P.set(0, top, -2, slab(4));
   for (const [x, z, h] of [[-5, -5, 5], [5, -5, 3], [-5, 5, 2], [5, 5, 6]]) { Q.box(x, 1, z, x, h, z, mix); if (h > 4) Q.set(x, h + 1, z, T.LANTERN); } Q.box(-4, 5, -5, -2, 5, -5, slab(4)); for (let i = 0; i < 9; i++) { const x = (R() * 9 | 0) - 4, z = (R() * 5 | 0); Q.set(x, 1, z, R() < .5 ? T.MOSSY : slab(3)); }
 };
+// an old portal to the Nether, broken: what is missing lies in its chest
+BUILD.ruinedportal = (s, c) => { const R = rnd(s), Q = pen(c, s.x, s.y + 1, s.z, s.rot); NETHER3.broken({ R, set: Q.set, down: (x, y, z, id, n) => { for (let k = 0; k < n; k++) Q.soft(x, y - k, z, id); }, chest: (x, y, z, kind) => Q.chest(x, y, z, T.CHEST, kind) }, s.b === DESERT ? T.SAND : T.DIRT, T.BRICK); };
 const roomY = s => { const R = rnd(s); return 10 + (R() * Math.max(1, Math.min(22, s.y - 22)) | 0); };
 BUILD.dungeon = (s, c) => { const R = rnd(s), y0 = roomY(s), P = (x, y, z, id) => c.put(s.x + x, y0 + y, s.z + z, id); R(); for (let y = -1; y <= 4; y++) for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) { const e = Math.max(Math.abs(x), Math.abs(z)) === 4 || y === -1 || y === 4; P(x, y, z, e ? (R() < .45 ? T.MOSSY : T.COBBLE) : 0); } for (let y = 0; y < 2; y++) P(4, y, 0, 0); c.chest(s.x - 3, y0, s.z, T.CHEST1 + 2, 'dungeon'); if (R() < .6) c.chest(s.x, y0, s.z + 3, T.CHEST1 + 1, 'dungeon'); P(0, 0, 0, T.CRACKED); P(0, 1, 0, slab(4)); };
 
@@ -192,10 +195,15 @@ const LOOT = {
   cityhall: [[I.IRON, 4, 9], [I.GOLD, 3, 8], [I.ROCKET, 3, 8, .6], [I.DIAMOND, 1, 3, .4], [I.GAPPLE, 1, 1, .3], [I.FRUIT, 2, 6, .7]],
   city: [[I.DIAMOND, 2, 6, .85], [I.IRON, 4, 10], [I.GOLD, 3, 9, .7], [I.ROCKET, 4, 12, .7], [I.DIAMONDSET, 1, 1, .22], [I.DIAMONDSET + 1, 1, 1, .18], [I.DIAMONDSET + 2, 1, 1, .2], [I.DIAMONDSET + 3, 1, 1, .22], [I.IRONSET + 1, 1, 1, .4], [I.DSWORD, 1, 1, .25], [I.DPICK, 1, 1, .22], [I.GAPPLE, 1, 2, .4]],
   ship: [[I.ROCKET, 8, 16], [I.DIAMOND, 3, 7], [I.GAPPLE, 1, 2, .6], [I.DSWORD, 1, 1, .35]],
+  fortress: [[I.GOLD, 2, 6], [I.IRON, 2, 6], [I.DIAMOND, 1, 3, .5], [I.STRIKER, 1, 1, .4], [I.GAPPLE, 1, 1, .35], [T.OBSIDIAN, 2, 4, .5], [I.ARROW, 6, 16, .5], [I.IRONSET + 1, 1, 1, .3], [I.BLAZEROD, 1, 2, .3], [I.SCRAP, 1, 1, .15]],
+  bastion: [[I.GOLD, 6, 18], [I.SCRAP, 1, 3, .8], [I.NINGOT, 1, 1, .25], [T.DEBRIS, 1, 2, .4], [I.DIAMOND, 1, 4, .6], [I.GAPPLE, 1, 2, .6], [T.OBSIDIAN, 3, 8, .6], [I.DSWORD, 1, 1, .3], [I.DIAMONDSET + 1, 1, 1, .25], [I.ARROW, 10, 24, .6]],
+  piglin: [[I.GOLD, 1, 6], [I.NUGGET, 4, 16], [I.COOKED, 2, 5, .7], [T.GLOW, 2, 6, .5], [I.LEATHER, 1, 4, .4], [I.STRIKER, 1, 1, .3], [T.OBSIDIAN, 1, 3, .4]],
+  ash: [[I.QUARTZ, 4, 12], [I.COAL, 4, 12], [I.IRON, 3, 8], [I.DIAMOND, 1, 2, .45], [I.MCREAM, 1, 4, .5], [I.SCRAP, 1, 2, .3], [T.LANTERN, 2, 5, .5], [I.GAPPLE, 1, 1, .3]],
+  ruined: [[I.GOLD, 1, 5], [I.IRON, 1, 4, .6], [I.FLINT, 1, 4, .5], [I.GAPPLE, 1, 1, .35], [I.NUGGET, 5, 20, .7], [I.DIAMOND, 1, 1, .2]],
   strong: [[I.ARROW, 10, 24], [I.BREAD, 2, 5], [I.IRON, 3, 8], [I.BOW, 1, 1, .5], [I.DIAMOND, 1, 3, .7], [I.GAPPLE, 1, 2, .7], [I.GOLD, 2, 6, .6], [T.TORCH, 6, 14, .7], [I.IRONSET + 1, 1, 1, .35], [I.DSWORD, 1, 1, .15]],
   dungeon: [[I.IRON, 1, 4], [I.STRING, 1, 4], [I.BREAD, 1, 2, .6], [I.GOLD, 1, 4, .5], [I.GAPPLE, 1, 1, .25], [I.DIAMOND, 1, 1, .2], [I.IRONSET + 2, 1, 1, .2]],
 };
-function fill(kind, seed) { const R = mulberry32(seed), sl = new Array(27).fill(null); if (kind === 'tower') sl[13] = newSlot(I.EYE, 1); if (kind === 'ship') sl[13] = newSlot(I.ELYTRA, 1); for (const [id, a, b, odds = 1] of LOOT[kind]) { if (R() > odds) continue; let i = R() * 27 | 0, k = 0; while (sl[i] && k++ < 27) i = (i + 1) % 27; if (!sl[i]) sl[i] = newSlot(id, a + (R() * (b - a + 1) | 0)); } return sl; }
-const NAMES = { village: 'Village', tower: 'Ruin tower', temple: 'Desert temple', igloo: 'Igloo', cabin: 'Cabin', circle: 'Stone circle', camp: 'Camp', mine: 'Old mine', dungeon: 'Dungeon' };
+function fill(kind, seed) { const R = mulberry32(seed), sl = new Array(27).fill(null); if (kind === 'tower') sl[13] = newSlot(I.EYE, 1); if (kind === 'ship') sl[13] = newSlot(I.ELYTRA, 1); if (kind === 'ruined') { sl[12] = newSlot(T.OBSIDIAN, 6); sl[14] = newSlot(I.STRIKER, 1); } for (const [id, a, b, odds = 1] of LOOT[kind]) { if (R() > odds) continue; let i = R() * 27 | 0, k = 0; while (sl[i] && k++ < 27) i = (i + 1) % 27; if (!sl[i]) sl[i] = newSlot(id, a + (R() * (b - a + 1) | 0)); } return sl; }
+const NAMES = { village: 'Village', tower: 'Ruin tower', temple: 'Desert temple', igloo: 'Igloo', cabin: 'Cabin', circle: 'Stone circle', camp: 'Camp', mine: 'Old mine', dungeon: 'Dungeon', ruinedportal: 'Ruined portal' };
 return { KINDS, NAMES, bind, near, touching, covers, build: (s, c) => BUILD[s.kind](s, c), fill, eyeChest, strong, towerTop, folk, mineY, roomY };
 })();

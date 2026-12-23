@@ -37,12 +37,18 @@ const EXTRA = [
   { id: 'x_hunt', t: 'Monster hunter', h: () => 'Beat 15 monsters.', ic: I.ISWORD, n: 15, p: () => cnt('kill') },
   { id: 'x_trade', t: 'Good neighbour', h: () => 'Find a village and swap something with a settler.', ic: T.ODOOR, n: 1, p: () => cnt('trade') },
   { id: 'x_build', t: 'Master builder', h: () => 'Place 200 blocks.', ic: T.BRICK, n: 200, p: () => G.stats.placed },
-  { id: 'x_dia', t: 'Shiny!', h: () => 'Find a diamond. They hide near the bottom of the world.', ic: I.DIAMOND, n: 1, p: () => has(I.DIAMOND, I.DPICK, I.DSWORD, I.DAXE, I.DARMOR) ? 1 : 0 },
+  { id: 'x_dia', t: 'Shiny!', h: () => 'Find a diamond. They hide near the bottom of the world.', ic: I.DIAMOND, n: 1, p: () => has(I.DIAMOND, I.DPICK, I.DSWORD, I.DAXE, I.DARMOR, I.NPICK, I.NSWORD) ? 1 : 0 },
   { id: 'x_armor', t: 'Suit up', h: () => 'Put on armor.', ic: I.IRONSET + 1, n: 1, p: () => G.player.arm.some(a => a) ? 1 : 0 },
   { id: 'x_high', t: 'Top of the world', h: () => 'Stand on a mountain above height 70.', ic: T.SNOW, n: 1, p: () => G.player.onGround && G.player.y > 70 ? 1 : 0 },
   { id: 'x_gold', t: 'Golden snack', h: () => 'Eat a golden apple.', ic: I.GAPPLE, n: 1, p: () => cnt('e' + I.GAPPLE) },
   { id: 'x_city', t: 'Far beyond', h: () => 'Beat the dragon, take the small portal at the edge of its island and find an End city.', ic: T.VIOLET, n: 1, p: () => cnt('city') },
   { id: 'x_wings', t: 'Take wing', h: K('Find elytra in an End ship. Wear them, jump off something high and press jump again.', 'Find elytra in an End ship. Wear them, jump off something high and tap jump again.'), ic: I.ELYTRA, n: 1, p: () => cnt('glide') },
+  { id: 'x_nether', t: 'Into the fire', h: K('Build a frame of obsidian, 4 wide and 5 high, and right click it with a fire striker (iron and flint).', 'Build a frame of obsidian, 4 wide and 5 high, and tap it with a fire striker (iron and flint).'), ic: T.NRACK, n: 1, p: () => cnt('nether') },
+  { id: 'x_fort', t: 'Halls of fire', h: () => 'Find a fortress in the Nether. Its chests are worth it.', ic: T.NBRICK, n: 1, p: () => cnt('fort') },
+  { id: 'x_blaze', t: 'Playing with fire', h: () => 'Beat a Blaze and take its rod. They live in Nether fortresses.', ic: I.BLAZEROD, n: 1, p: () => has(I.BLAZEROD) ? 1 : cnt('blaze') },
+  { id: 'x_ghast', t: 'Return to sender', h: () => 'Hit the fireball of a Ghast, so that it flies back.', ic: I.TEAR, n: 1, p: () => cnt('ghast') },
+  { id: 'x_debris', t: 'Hidden in the depths', h: () => 'Dig deep in the Nether and mine ancient debris with a diamond pickaxe.', ic: T.DEBRIS, n: 1, p: () => has(T.DEBRIS, I.SCRAP, I.NINGOT) ? 1 : 0 },
+  { id: 'x_neth', t: 'Better than diamond', h: () => 'Melt debris into scrap, make an ingot from four scrap and four gold, and put it together with diamond gear.', ic: I.NINGOT, n: 1, p: () => has(I.NPICK, I.NAXE, I.NSWORD, I.NSHOVEL, I.NHOE, I.NETHERSET, I.NETHERSET + 1, I.NETHERSET + 2, I.NETHERSET + 3) ? 1 : 0 },
   { id: 'x_bow', t: 'Sharp shooter', h: () => 'Craft a bow.', ic: I.BOW, n: 1, p: () => has(I.BOW) ? 1 : cnt('c' + I.BOW) },
 ];
 const st = () => { if (!G.goals.done) G.goals.done = {}; if (!G.goals.c) G.goals.c = {}; return G.goals; };
@@ -51,7 +57,7 @@ const current = () => on3() ? MAIN.find(g => !done(g.id)) || null : null;
 // something happened in the world
 function on(what, arg) {
   if (!on3()) return; const c = st().c, add = (k, n = 1) => { c[k] = (c[k] || 0) + n; };
-  if (what === 'pickup') { if (BLOCKS3.LOGS.includes(arg.id)) add('log', arg.n); if (arg.id === T.COBBLE) add('cobble', arg.n); } else if (what === 'craft') { add('c' + arg.id, arg.n); if (BLOCKS3.PLANKS.includes(arg.id)) add('planks', arg.n); } else if (what === 'place') { if (arg === T.TABLE || arg === T.FURNACE) add('p' + arg); } else if (what === 'kill') add('kill'); else if (what === 'eat') add('e' + arg); else if (['sleep', 'till', 'trade', 'glide', 'city'].includes(what)) add(what);
+  if (what === 'pickup') { if (BLOCKS3.LOGS.includes(arg.id)) add('log', arg.n); if (arg.id === T.COBBLE) add('cobble', arg.n); } else if (what === 'craft') { add('c' + arg.id, arg.n); if (BLOCKS3.PLANKS.includes(arg.id)) add('planks', arg.n); } else if (what === 'place') { if (arg === T.TABLE || arg === T.FURNACE) add('p' + arg); } else if (what === 'kill') { add('kill'); if (arg === 'blaze') add('blaze'); } else if (what === 'eat') add('e' + arg); else if (['sleep', 'till', 'trade', 'glide', 'city', 'nether', 'fort', 'ghast'].includes(what)) add(what);
 }
 let wait = 0, bump = 0, last = null;
 function tick(dt) {
@@ -70,6 +76,7 @@ let tw = 0, tCache = null, tGoal = null;
 function target() {
   if (!on3()) { return null; } const g = current(), n = performance.now(); if (n > tw || g !== tGoal) { tw = n + 700; tGoal = g; tCache = null; const P = G.world.portal, p = G.player, go = g && g.go, away = END3.inside(p);
     if (away) { if (go === 'exit') tCache = { x: END3.CX + .5, y: END3.TOP + 6, z: END3.CZ + .5, beam: true, n: 'Way home', c: '#c98bff' }; }
+    else if (NETHER3.inside(p)) { const q = NETHER3.home(p); if (q) tCache = { x: q.x, y: q.y, z: q.z, n: 'Portal home', c: '#c98bff' }; }
     else if (go === 'tower') { const t = GAME3D.nextTower(); if (t) tCache = { x: t.x + .5, y: t.y + 15, z: t.z + .5, beam: true, n: 'Ruin tower', c: '#ffc94a' }; } else if (go) { const low = p.y < P.y - 6 && Math.hypot(P.x - p.x, P.z - p.z) < 40; tCache = low ? { x: P.cx + .5, y: P.cy + 1.5, z: P.cz + .5, n: 'End portal', c: '#c98bff' } : { x: P.x + .5, y: P.y + 4, z: P.z + .5, beam: true, n: 'End portal', c: '#c98bff' }; } } return tCache;
 }
 

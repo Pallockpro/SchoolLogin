@@ -94,6 +94,45 @@ const mottle = (p, s, big = 3) => (f, x, y) => pick(p, h2((x + f * 5) / big | 0,
 // ---- elytra, worn on the back
 part('elWing', 10, 20, 1, (f, x, y) => { const edge = 19 - Math.round(Math.abs(Math.sin((x + .5) / 10 * Math.PI * 2)) * 2) - (x > 7 ? (x - 7) * 2 : 0); if (y > edge || (y < 2 && x > 7 + y)) return null; if (f < 4) return '#5b4e7a'; if (x === 0 || (x === 4 && y > 1) || (x === 8 && y > 4)) return '#4a3f66'; if (y < 2) return '#cfc6e2'; return pick(['#7d709c', '#8d80ad', '#9e92bd', '#b1a6cd'], h2(x, y >> 1, 670) * .55 + (1 - y / 20) * .45); });
 
+// ---- the Nether -----------------------------------------------------
+// ---- Zombie Piglin: half of it is pink, the other half has seen better days
+{
+  const pink = mottle(['#c07a6a', '#cf8a78', '#dc9a86', '#e7ab96'], 800, 2), rot = mottle(['#4f7240', '#5d8349', '#6d9455', '#80a765'], 802, 2), cloth = mottle(['#4a3021', '#573a28', '#654430'], 804, 2), bone = mottle(['#cfc8b4', '#ded8c6', '#ebe6d8'], 806, 2), gold = mottle(['#c98a1c', '#e3a92c', '#f6c945', '#ffe27a'], 808);
+  const half = (f, x, y, w) => { const u = f === 1 ? 0 : f === 0 ? w : f === 4 ? w - 1 - x : x, e = w * .5 + (h2(y >> 1, f === 5 ? 2 : 3, 810) - .5) * 3; return u > e; }, flesh = (f, x, y, w) => half(f, x, y, w) ? rot(f, x, y) : pink(f, x, y);
+  const F = pic(['..........', '..........', '..........', '.bb....dd.', '.wk....kr.', '..........', '..........', '..........'], { b: '#8d5145', d: '#2c421f', w: '#ffffff', k: '#1a1210', r: '#ff5a3c' });
+  part('zpHead', 10, 8, 8, (f, x, y) => { if (f === 5 && F(x, y)) return F(x, y); const u = f === 2 ? x : -1; if ((f === 2 && u > 5 && y > 1 && y < 6 && h2(x, y, 812) > .28) || (f === 0 && y < 3 && h2(x, y, 813) > .35)) return bone(f, x, y); return k3(flesh(f, x, y, 10), f === 3 ? .8 : 1); });
+  part('zpSnout', 4, 4, 1, (f, x, y) => f === 5 ? (y === 2 && (x === 0 || x === 3) ? '#7a3d35' : y === 0 ? '#eab09c' : '#d58d7b') : '#b87263'); part('zpTusk', 1, 2, 1, (f, x, y) => y ? '#d8cfb6' : '#fbf6e6'); part('zpEar', 1, 5, 4, (f, x, y) => f < 2 && x > 0 && x < 3 && y > 0 && y < 4 ? '#a95f54' : pink(f, x, y)); part('zpEarR', 1, 4, 3, (f, x, y) => y === 3 && x === 1 ? '#33491f' : rot(f, x, y));
+  part('zpBody', 8, 12, 4, (f, x, y) => { if (y > 8) return y === 9 ? (f === 5 && (x === 3 || x === 4) ? '#ffe27a' : '#d79a2a') : cloth(f, x, y); if (f === 5 && x > 4 && y > 2 && y < 8) return y & 1 ? '#3a1512' : bone(f, x, y); return flesh(f, x, y, 8); }); part('zpCloth', 9, 5, 5, (f, x, y) => f === 3 || f === 2 ? '#3d2719' : y > 3 && h2(x, f, 816) > .45 ? null : k3(cloth(f, x, y), 1 - y * .05));
+  part('zpArm', 4, 12, 4, (f, x, y) => y > 9 || f === 3 ? '#a8695b' : y === 8 ? gold(f, x, y) : pink(f, x, y)); part('zpArmR', 4, 12, 4, (f, x, y) => y > 5 && y < 10 && h2(x + f * 4, y, 818) > .55 ? bone(f, x, y) : rot(f, x, y)); part('zpLeg', 4, 12, 4, (f, x, y) => y > 9 ? '#5a3a30' : y < 3 ? cloth(f, x, y) : pink(f, x, y)); part('zpLegR', 4, 12, 4, (f, x, y) => y > 9 ? '#2f2a22' : y < 3 ? cloth(f, x, y) : y > 4 && y < 8 && h2(x + f * 4, y, 819) > .6 ? bone(f, x, y) : rot(f, x, y));
+  part('gsBlade', 1, 12, 3, (f, x, y) => f < 2 ? (x === 0 || x === 2 ? '#ffe98f' : y < 2 ? '#ffe98f' : '#f0bb3a') : '#fff3b8'); part('gsGuard', 2, 1, 6, () => '#b87a16'); part('gsGrip', 1, 4, 1, (f, x, y) => y & 1 ? '#5a3a20' : '#7a5230');
+}
+// ---- Ashen Guard: a burnt knight that watches over the fortress
+{
+  const ash = mottle(['#33333a', '#404049', '#50505a', '#62626d', '#767682'], 830, 2), rust = mottle(['#522a34', '#653642', '#7a4350'], 832, 2), hot = '#ff7a24';
+  const F = pic(['aaaaaaaa', 'a......a', '........', '.kk..kk.', '.ke..ek.', '...kk...', '.kwkwkw.', '.w.w.w..'], { a: '#5a333c', k: '#070709', e: '#ffb43a', w: '#6b6b75' });
+  part('asHead', 8, 8, 8, (f, x, y) => (f === 5 && F(x, y)) || (y < 2 || f === 2 ? rust(f, x, y) : ash(f, x, y))); part('asCrest', 1, 4, 9, (f, x, y) => y === 0 ? '#ff6a34' : y === 1 ? '#c9431f' : '#8a2a1a'); part('asBody', 8, 12, 4, (f, x, y) => f === 5 || f === 4 ? (y > 9 ? rust(f, x, y) : y % 3 === 1 || x === 3 || x === 4 ? ash(f, x, y) : h2(x, y, 834) > .86 ? hot : '#0b0b0d') : y % 3 === 1 || y > 9 ? ash(f, x, y) : '#0f0f12');
+  part('asPad', 5, 4, 5, (f, x, y) => y === 3 ? '#8a5a2a' : rust(f, x, y)); part('asArm', 2, 13, 2, (f, x, y) => y === 6 ? '#5b5b66' : ash(f, x, y)); part('asLeg', 2, 13, 2, (f, x, y) => y === 6 ? '#5b5b66' : y > 11 ? '#141417' : ash(f, x, y)); part('asSkirt', 8, 4, 4, (f, x, y) => f === 3 ? '#1c1014' : y > 2 && (x + f) % 3 === 0 ? null : rust(f, x, y));
+  part('bsBlade', 1, 17, 4, (f, x, y) => f < 2 ? (y === 0 && x !== 1 ? null : x === 0 || x === 3 ? '#6b6b75' : y > 2 && y < 15 && (y % 4 < 2) ? '#ff8a2a' : '#2c2c31') : '#4c4c54'); part('bsGuard', 2, 2, 7, (f, x, y) => y ? '#2a1418' : '#5a333c'); part('bsGrip', 1, 5, 1, () => '#3a2420');
+}
+// ---- Blaze: a head in a whirl of glowing rods
+{
+  const g = mottle(['#c9760f', '#e29a1c', '#f3b731', '#ffd152', '#ffe58a'], 840, 2), F = pic(['........', '........', 'kkk..kkk', '.wwk.kww', '........', '..kkkk..', '.k.kk.k.', '........'].map(r => r.slice(0, 8)), { k: '#6b2d06', w: '#fffdf0' });
+  part('blHead', 8, 8, 8, (f, x, y) => (f === 5 && F(x, y)) || (y > 6 && f !== 2 ? '#a85a0c' : g(f, x, y))); part('blRod', 2, 8, 2, (f, x, y) => y === 0 ? '#fff3b8' : y === 7 ? '#8a3d06' : pick(['#e07b12', '#f2a324', '#ffc742', '#ffe07a'], h2(x + f * 3, y, 842) * .4 + (1 - y / 8) * .55)); part('blCore', 4, 10, 4, (f, x, y) => pick(['#5b3a2a', '#7a4a2a', '#a8621c', '#e08a24'], h2(x + f * 5, y, 844)));
+}
+// ---- Ghast: a huge pale jellyfish that weeps
+{
+  const w = (f, x, y) => { const t = h2((x + f * 7) / 3 | 0, y / 3 | 0, 850) * .5 + h2(x + f * 11, y, 851) * .35 + (f === 3 ? -.2 : (15 - y) / 15 * .2); return pick(['#c2c2c9', '#d3d3d9', '#e2e2e7', '#efeff3', '#fafafc'], clamp(t, 0, .99)); }, tear = { t: '#9aa7b4', T: '#c5d0da' };
+  const A0 = pic(['................', '................', '................', '................', '................', '.kk..........kk.', '..kkk......kkk..', '...ddk....kdd...', '...t........t...', '...t........T...', '...T..kkkk..t...', '...t........t...', '............t...', '................', '................', '................'], Object.assign({ k: '#4d4d57', d: '#8b8b96' }, tear)), B0 = pic(['................', '................', '................', '.kkk........kkk.', '.krrkk....kkrrk.', '..kRrk....krRk..', '...kkk....kkk...', '...t........t...', '...t..kkkk..T...', '...T.krrrrk.t...', '...t.krRRrk.t...', '.....krRRrk.....', '.....krrrrk.....', '......kkkk......', '................', '................'], Object.assign({ k: '#3a3a44', r: '#c9241c', R: '#ff6a3c' }, tear));
+  part('ghBody', 16, 16, 16, (f, x, y) => (f === 5 && A0(x, y)) || w(f, x, y)); part('ghAngry', 16, 16, 1, (f, x, y) => f === 5 ? B0(x, y) || w(f, x, y) : null); [9, 11, 8, 13, 10, 12, 9, 13, 11].forEach((h, i) => part('ghLeg' + i, 2, h, 2, (f, x, y) => k3(w(f, x + i, y), 1 - y / h * .22)));
+}
+// ---- Magma Cube: slices of crust with fire in between
+{
+  const crust = mottle(['#1f0b08', '#2d110b', '#3d1810', '#521f12'], 860, 2), F = pic(['........', '........', '.yy..yy.', '.oy..yo.', '........', '........', '........', '........'], { y: '#ffe27a', o: '#ff8a2a' });
+  for (let i = 0; i < 8; i++) part('mg' + i, 8, 1, 8, (f, x, y) => { const Y = 7 - i; if (f === 5 && F(x, Y)) return F(x, Y); const s = f === 2 || f === 3 ? y : Y; return h2(x + f * 5, s, 862) > .86 ? '#e8601a' : h2(x + f * 5, s, 862) > .78 ? '#a8380f' : crust(f, x, s); }); part('mgCore', 6, 8, 6, (f, x, y) => pick(['#e0500f', '#f58420', '#ffb43a', '#ffe07a'], h2(x + f * 3, y, 864)));
+}
+// ---- fireball
+part('fbCore', 8, 8, 8, (f, x, y) => { const d = Math.max(Math.abs(x - 3.5), Math.abs(y - 3.5)) / 4, r = h2((x + f * 5) >> 1, y >> 1, 870) * .45 + h2(x + f * 7, y, 871) * .3; return pick(['#fff6cf', '#ffd766', '#ffa733', '#e8601a', '#8f2208', '#3a1208'], clamp(d * .55 + r - .1, 0, .99)); }); part('fbHaze', 10, 10, 10, (f, x, y) => h2(x + f * 13, y, 873) > .74 ? '#ff9a3c' : null);
+
 // how each one is put together. A gives: box(M, part, x, y, z, grow, glow) in pixels, and matrices in blocks
 const legs = (A, M, n, x, h, z, s) => { const w = P[n].w / 2, d = P[n].d / 2; for (const [a, b, p] of [[-1, -1, 1], [1, -1, -1], [-1, 1, -1], [1, 1, 1]]) A.box(A.mMul(M, A.mMul(A.mT(a * x / 16, h / 16, b * z / 16), A.mX(s * p))), n, -w, -h, -d); };
 const headAt = (A, M, m, y, z) => A.mMul(M, A.mMul(A.mT(0, y / 16, z / 16), A.mMul(A.mY(m.hy || 0), A.mX(m.nod || 0))));
@@ -125,7 +164,27 @@ const draw = {
       for (const [z, k] of [[-9, .8], [9, 1.1]]) { const G1 = A.mMul(B, A.mMul(A.mT(e * 5 / 16, -3.5 / 16, z / 16), A.mX(fl * .95 * k + Math.sin(bt) * .06))); A.box(G1, 'drLeg', -2, -8, -2.5); const G2 = A.mMul(G1, A.mMul(A.mT(0, -7.6 / 16, 0), A.mX(fl * .5 - (1 - fl) * .15))); A.box(G2, 'drShin', -1.5, -6.5, -1.5); A.box(A.mMul(G2, A.mMul(A.mT(0, -6.4 / 16, 0), A.mX(fl * .6))), 'drFoot', -2.5, -1.5, -5); }
     } A.flash = 0;
   },
+  zpig(A, M, m, s) {
+    const mad = m.mad > 0, br = Math.sin(A.t * 1.6 + (m.x | 0)) * .03; A.box(M, 'zpBody', -4, 12, -2); A.box(M, 'zpCloth', -4.5, 8, -2.5); const H = headAt(A, M, m, 24, 0); A.box(H, 'zpHead', -5, 0, -4); A.box(H, 'zpSnout', -2, 0, -5); for (const e of [-1, 1]) A.box(H, 'zpTusk', e > 0 ? 2 : -3, .6, -4.8); A.box(A.mMul(H, A.mMul(A.mT(-5 / 16, 6.4 / 16, 0), A.mZ(-.42 + Math.sin(A.t * 2.3) * .07))), 'zpEar', -1, -5, -2); A.box(A.mMul(H, A.mMul(A.mT(5 / 16, 6 / 16, 0), A.mZ(.55 + Math.sin(A.t * 2.3 + 1) * .06))), 'zpEarR', 0, -4, -1.5);
+    const hit = m.cd > .6 ? (m.cd - .6) * 2.2 : 0; for (const e of [-1, 1]) { const S = A.mMul(M, A.mMul(A.mT(e * 6 / 16, 22 / 16, 0), A.mMul(A.mZ(e * (.05 + br)), A.mX(mad ? 1.35 + s * .2 * e + (e > 0 ? hit : 0) : -s * e * .7 + (e > 0 ? .22 : 0))))); A.box(S, e > 0 ? 'zpArmR' : 'zpArm', -2, -10, -2); if (e > 0) { const W = A.mMul(S, A.mMul(A.mT(0, -8.6 / 16, -1 / 16), A.mX(-1.45))); A.box(W, 'gsGrip', -.5, -2, -.5); A.box(W, 'gsGuard', -1, 2, -3); A.box(W, 'gsBlade', -.5, 3, -1.5); } A.box(A.mMul(M, A.mMul(A.mT(e * 2 / 16, 12 / 16, 0), A.mX(s * e))), e > 0 ? 'zpLegR' : 'zpLeg', -2, -12, -2); }
+  },
+  ashen(A, M, m, s) {
+    const N = A.mMul(M, A.mS(1.18)), hunt = m.seen || m.mind > 0, hit = m.cd > .5 ? (m.cd - .5) * 2.4 : 0; A.box(N, 'asBody', -4, 12.5, -2); A.box(N, 'asSkirt', -4, 9.4, -2, .4); const H = headAt(A, N, m, 24.5, 0); A.box(H, 'asHead', -4, 0, -4); A.box(H, 'asCrest', -.5, 7.6, -4); for (const e of [-1, 1]) { const S = A.mMul(N, A.mMul(A.mT(e * 5.2 / 16, 23 / 16, 0), A.mMul(A.mZ(e * .07), A.mX(-s * e * .6 + (e > 0 ? (hunt ? .8 : .35) + hit : 0))))); A.box(S, 'asArm', -1, -12, -1); A.box(S, 'asPad', -2.5, -2.4, -2.5); if (e > 0) { const W = A.mMul(S, A.mMul(A.mT(0, -11 / 16, 0), A.mX(-1.3))); A.box(W, 'bsGrip', -.5, -3, -.5); A.box(W, 'bsGuard', -1, 2, -3.5); A.box(W, 'bsBlade', -.5, 4, -2, 0, .6); } A.box(A.mMul(N, A.mMul(A.mT(e * 2.2 / 16, 12.6 / 16, 0), A.mX(s * e))), 'asLeg', -1, -12.6, -1); }
+  },
+  blaze(A, M, m) {
+    const t = A.t + (m.nid || 0) * 1.7, f = m.fuse > 0 ? 1 : 0, N = A.mMul(M, A.mT(0, Math.sin(t * 1.9) * .06, 0)), H = headAt(A, N, m, 22, 0); A.box(H, 'blHead', -4, -2, -4, 0, 2.4 + f * 2); A.box(N, 'blCore', -2, 8, -2, 0, .7 + f);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) { const a = t * [1.7, -1.3, 1.0][r] * (1 + f * .25) + i * Math.PI / 2 + r * .7, R = [9.5, 7, 4.6][r] / 16, y = [17, 9.5, 2][r] + Math.sin(t * 2.2 + i * 1.6 + r) * 1.3; A.box(A.mMul(N, A.mMul(A.mT(Math.cos(a) * R, y / 16, Math.sin(a) * R), A.mMul(A.mY(-a), A.mZ([-.10, -.16, -.3][r])))), 'blRod', -1, -4, -1, 0, 2.6 + f * 1.8); }
+  },
+  ghast(A, M, m) {
+    const t = A.t + (m.nid || 0) * 2.1, f = m.fuse > 0 ? 1 : 0, k = f ? 1 + Math.sin(A.t * 22) * .012 + .05 : 1, N = A.mMul(M, A.mMul(A.mT(0, .35, 0), A.mMul(A.mX((m.nod || 0) * .55), A.mS(3.6 * k)))); A.box(N, 'ghBody', -8, 2, -8, 0, .3); if (f) A.box(N, 'ghAngry', -8, 2, -8.06, 0, 2.2);
+    for (let i = 0; i < 9; i++) { const x = (i % 3 - 1) * 5 + (i / 3 | 0) % 2 * 1.2 - .5, z = ((i / 3 | 0) - 1) * 5, h = P['ghLeg' + i].h; A.box(A.mMul(N, A.mMul(A.mT(x / 16, 2.4 / 16, z / 16), A.mMul(A.mX(Math.sin(t * 1.5 + i * .9) * .26 + .16), A.mZ(Math.sin(t * 1.1 + i * 1.7) * .16)))), 'ghLeg' + i, -1, -h, -1); }
+  },
+  magma(A, M, m) {
+    const d = clamp(A.t - (m.lt || A.t), 0, .1), to = m.onGround ? (m.ai < .25 && m.ai !== undefined ? -.22 : Math.sin(A.t * 3 + (m.nid || 0)) * .03) : .42; m.lt = A.t; m.st = (m.st || 0) + (to - (m.st || 0)) * Math.min(1, d * 11); const S = m.type === 'magma' ? 2.4 : 1.22, q = m.st, N = A.mMul(M, A.mS(S * (1 - q * .28), S, S * (1 - q * .28))), gap = Math.max(0, q) * 1.15, low = 1 + Math.min(0, q); A.box(A.mMul(N, A.mS(1, low * (1 + gap * .8), 1)), 'mgCore', -3, 0, -3, 0, 4); for (let i = 0; i < 8; i++) A.box(N, 'mg' + i, -4, i * (low + gap), -4, 0, i === 4 || i === 5 ? .35 : 0);
+  },
+  magmini(A, M, m, s) { draw.magma(A, M, m, s); },
+  fball(A, M, m) { const N = A.mMul(M, A.mMul(A.mT(0, .45, 0), A.mMul(A.mY(A.t * 5), A.mX(A.t * 7)))); A.box(N, 'fbCore', -4, -4, -4, 1.6, 6); A.box(A.mMul(N, A.mY(.7)), 'fbHaze', -5, -5, -5, 1.4, 4); },
   boomcap(A, M, m, s) { const f = m.fuse, k = f > 0 && Math.sin(f * f * 16) > 0 ? 1 : 0, sw = 1 + f * .13 + (k ? .03 : 0), sq = 1 + clamp(m.vy * .02, -.12, .14), N = A.mMul(M, A.mS(sw * (2 - sq), sw * sq, sw * (2 - sq))); A.flash = k * .75; A.box(N, 'boStem', -4, 3, -4); A.box(N, 'boCap', -7, 11, -7); A.box(N, 'boTop', -5, 16, -5); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) A.box(A.mMul(N, A.mMul(A.mT(a * 2.6 / 16, 3 / 16, b * 2.4 / 16), A.mX(s * a * b))), 'boFoot', -2, -3, -3); A.flash = 0; },
 };
-return { im, SW, SH, P, draw };
+return { im, SW, SH, P, draw, get used() { return ay + rowH; } };
 })();

@@ -89,7 +89,7 @@ vec3 swayed(vec3 p, float kind, vec3 w, float v){
 const chunkVS = HEAD + `uniform mat4 uVP; uniform float uTime; ${WAVE}
   out vec2 vT; flat out float vLay, vKind, vFace; out vec3 vL, vP, vW;
   void main(){ float m = aT.w, face = mod(m, 8.), kind = floor(m/8.); vec3 w = aP + uW, p = swayed(aP, kind == 4. && aL.w < .5 ? 0. : kind, w, aT.y) + uO;
-    gl_Position = uVP*vec4(p, 1.); vT = aT.xy/16.; vLay = aT.z + (kind == 4. ? floor(mod(uTime*7., 8.)) : 0.); vL = aL.xyz/255.; vP = p; vW = w; vKind = kind; vFace = face; }`;
+    gl_Position = uVP*vec4(p, 1.); vT = aT.xy/16.; vLay = aT.z + (kind == 4. ? floor(mod(uTime*7., 8.)) : kind == 8. ? floor(mod(uTime*2.6 + floor(mod(w.x*.37 + w.z*.21, 3.)), 8.)) : kind == 9. ? floor(mod(uTime*11., 8.)) : 0.); vL = aL.xyz/255.; vP = p; vW = w; vKind = kind; vFace = face; }`;
 const NORMAL = `
 vec3 faceN(float f, vec3 p){ if (f < .5) return vec3(1,0,0); if (f < 1.5) return vec3(-1,0,0); if (f < 2.5) return vec3(0,1,0); if (f < 3.5) return vec3(0,-1,0); if (f < 4.5) return vec3(0,0,1); if (f < 5.5) return vec3(0,0,-1); if (f < 6.5) return vec3(0,1,0); return normalize(cross(dFdx(p), dFdy(p))); }
 `;
@@ -104,6 +104,7 @@ const chunkFS = HEAD + `in vec2 vT; flat in float vLay, vKind, vFace; in vec3 vL
       vec3 T = vFace < 1.5 ? vec3(0,0, vFace < .5 ? -1. : 1.) : vec3(vFace > 4.5 ? -1. : 1.,0,0), B = vFace > 1.5 && vFace < 3.5 ? vec3(0,0, vFace < 2.5 ? -1. : 1.) : vec3(0,1,0);
       n = normalize(n - (T*dx + B*dy)*1.7*(1. - smoothstep(12., 40., length(vP)))); }
 #endif
+    if (vKind > 7.5) { vec3 h = pow(vKind < 8.5 ? mix(t.rgb, textureLod(uTex, vec3(vT, vLay), 3.).rgb, smoothstep(12., 44., length(vP))) : t.rgb, vec3(2.2)); h = h*(vKind < 8.5 ? 1.25 : 1.15) + h*h*(vKind < 8.5 ? .55 : .5); if (vKind < 8.5) { vec2 q = vW.xz + vW.y*.6; float n = sin(q.x*.21 + sin(q.y*.17 + uTime*.11)*1.7) + sin(q.y*.27 - uTime*.09 + sin(q.x*.13)*2.1) + .7*sin((q.x + q.y)*.61 + uTime*.23 + sin(q.y*.43)*1.3); h *= mix(vec3(.50,.36,.30), vec3(1.22,1.12,1.02), smoothstep(-1.7, 1.6, n)); } o = finish(fogged(h, vP), 1.); return; }   // lava, fire and the Nether portal light themselves
     if (vKind == 7.) { // End portal: layers of drifting stars that lie deeper and deeper
       vec3 v = normalize(vP), s = vec3(.0035, .0075, .0140); vec2 q0 = mod(vW.xz, 64.), k = v.xz/max(abs(v.y), .22);
       for (int i = 0; i < 8; i++) { float f = float(i), a = f*2.1 + .4, h = .35 + f*.62; vec2 q = q0 + k*h; q = mat2(cos(a), sin(a), -sin(a), cos(a))*q + vec2(uTime*.035*(1. + f*.3), f*7.3 - uTime*.02); vec2 g = floor(q*(9. - f*.55)); float r = h21(g + f*17.);
@@ -166,6 +167,7 @@ const skyFS = HEAD + `#define DUST(s) (vn(d.yz*s*1.3 + s*5. + 40.)*k3.x + vn(d.x
   in vec2 vP; uniform vec3 uR, uU, uF; uniform vec2 uTan; uniform float uNight, uEnd; ${ENV} out vec4 o;
   float cloud(vec2 g){ return step(.565, vn(g*.23)*.68 + vn(g*.61+9.)*.32); }
   void main(){ vec3 d = normalize(uF + uR*vP.x*uTan.x + uU*vP.y*uTan.y), c = skyCol(d);
+    if (uEnd > 1.5) { o = finish(uHor, 1.); return; }   // the Nether: rock and haze all around
     if (uEnd > .5) { // the End: no sun and no moon, only violet dust and stars all around
       vec3 a = abs(d); vec2 q = a.y>a.x&&a.y>a.z ? d.xz/a.y : a.x>a.z ? d.yz/a.x+7. : d.xy/a.z+13.; vec3 k3 = a*a*a*a; k3 /= k3.x + k3.y + k3.z; float n = DUST(3.)*.55 + DUST(7.)*.3 + DUST(17.)*.15, m = DUST(2.2); vec2 g = floor(q*70.); float r = h21(g), w = h21(floor(q*36.) + 9.);
       c = mix(vec3(.0060,.0035,.0115), vec3(.034,.014,.055), smoothstep(.32,.72,n)) + vec3(.050,.011,.066)*smoothstep(.46,.86,m*n*1.75) + vec3(.006,.014,.030)*smoothstep(.5,.9,DUST(4.3)); c *= .82 + .36*h21(floor(q*90.));

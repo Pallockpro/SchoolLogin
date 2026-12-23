@@ -133,7 +133,7 @@ defI(I.COOKED, { n: 'Cooked Steak', kind: 'food', food: 8 }); defI(I.BREAD, { n:
 defI(I.FLESH, { n: 'Rotten Flesh', kind: 'food', food: 2 }); defI(I.GAPPLE, { n: 'Golden Apple', kind: 'food', food: 8, heal: 12 });
 defI(I.EYE, { n: 'Ender Eye', kind: 'eye', stack: 16 }); defI(I.ARROW, { n: 'Arrow' });
 defI(I.BOW, { n: 'Bow', kind: 'bow', stack: 1, dur: 384 });
-const TIERN = ['', 'Wooden', 'Stone', 'Iron', 'Diamond'], TDUR = [0, 60, 132, 250, 1561], TSPEED = [1, 2, 4, 6, 8];
+const TIERN = ['', 'Wooden', 'Stone', 'Iron', 'Diamond', 'Netherite'], TDUR = [0, 60, 132, 250, 1561, 2031], TSPEED = [1, 2, 4, 6, 8, 9.5];
 const TCOL = ['#000', '#c08d55', '#9ea4ac', '#e9ecf1', '#56efdd'];
 for (let t = 1; t <= 4; t++) {
   defI(I.WPICK + t - 1, { n: TIERN[t] + ' Pickaxe', kind: 'tool', tool: 'pick', tier: t, stack: 1, dur: TDUR[t], dmg: 1 + t });

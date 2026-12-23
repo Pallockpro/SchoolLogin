@@ -13,10 +13,10 @@ const S3 = new Uint8Array(256), O3 = new Uint8Array(256);      // solid cube / f
 for (let i = 1; i < 256; i++) { const b = BLOCK[i], cube = ['block', 'glass', 'leaf', 'trunk'].includes(b.shape); S3[i] = cube ? 1 : 0; O3[i] = b.shape === 'block' || b.shape === 'trunk' ? 1 : 0; }
 for (let i = 1; i < 256; i++) if (BASE[i] === T.TABLE || BASE[i] === T.FURNACE) S3[i] = O3[i] = 1;
 S3[T.FRAME] = O3[T.FRAME] = S3[T.FRAME_EYE] = O3[T.FRAME_EYE] = 0;   // a little lower than a whole block
-const CROSS = new Set([T.WHEAT, T.WHEAT0, T.WHEAT0 + 1, T.WHEAT0 + 2, T.TALLGRASS, T.FLOWER_R, T.FLOWER_Y, T.DEADBUSH]);
-const isChest = id => BASE[id] === T.CHEST, isFurn = id => BASE[id] === T.FURNACE, isDoor = id => BASE[id] === T.ODOOR || BASE[id] === T.SDOOR, isFence = id => id === T.FENCE || id === T.SFENCE;
-// how the shaders treat a block: 1 plant, 2 leaves, 3 glowing, 4 water, 5 icy, 6 fire in front
-const KIND = new Uint8Array(256); for (const i of CROSS) KIND[i] = 1; for (const i of [T.LEAVES, T.SLEAVES, T.PLEAVES]) KIND[i] = 2; for (const i of [T.LAMP, T.TORCH]) KIND[i] = 3; KIND[T.PORTAL] = 7; KIND[T.WATER] = 4; KIND[T.ICE] = 5; for (const i of [T.IRONB, T.GOLDB, T.DIAB]) KIND[i] = 5;
+const CROSS = new Set([T.WHEAT, T.WHEAT0, T.WHEAT0 + 1, T.WHEAT0 + 2, T.TALLGRASS, T.FLOWER_R, T.FLOWER_Y, T.DEADBUSH, T.ROOTS]);
+const isChest = id => BASE[id] === T.CHEST, isFurn = id => BASE[id] === T.FURNACE, isDoor = id => BASE[id] === T.ODOOR || BASE[id] === T.SDOOR, isFence = id => id === T.FENCE || id === T.SFENCE || id === T.NFENCE;
+// how the shaders treat a block (7 End portal, 8 lava, 9 fire and the Nether portal): 1 plant, 2 leaves, 3 glowing, 4 water, 5 icy, 6 fire in front
+const KIND = new Uint8Array(256); for (const i of CROSS) KIND[i] = 1; for (const i of [T.LEAVES, T.SLEAVES, T.PLEAVES]) KIND[i] = 2; for (const i of [T.LAMP, T.TORCH, T.GLOW, T.SHROOM]) KIND[i] = 3; KIND[T.PORTAL] = 7; KIND[T.LAVA] = 8; KIND[T.FIRE] = KIND[T.NPORTAL] = 9; KIND[T.WATER] = 4; KIND[T.ICE] = 5; for (const i of [T.IRONB, T.GOLDB, T.DIAB]) KIND[i] = 5;
 const KIND3 = ['Coast', 'Meadow', 'Forest', 'Snowfields', 'Desert', 'Highlands', 'Blossom Grove'];
 const B_BLOSSOM = 6;
 
@@ -56,8 +56,8 @@ gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, 4);
 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
 // item sheet: 16×16 cells of 16px, one per item id. Cell 254 is a soft grain, cell 255 is white.
-const ISH = 256, icv = document.createElement('canvas'); icv.width = icv.height = ISH;
-{ const x = icv.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < 254; i++) { const f = i in ART3D.PULL ? ART3D.pulled(i) : ITEM[i] && ART3D.flat(i); if (f) x.drawImage(f, (i & 15) * 16, (i >> 4) * 16); } for (let i = 0; i < 256; i++) { const v = 206 + (hash2(i & 15, i >> 4, 3) * 32 | 0) + (hash2((i & 15) >> 1, i >> 5, 4) * 18 | 0); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(224 + (i & 15), 240 + (i >> 4), 1, 1); } x.fillStyle = '#fff'; x.fillRect(240, 240, 16, 16); icv.px = x.getImageData(0, 0, ISH, ISH).data; }
+const ISH = 256, ISV = 512, icv = document.createElement('canvas'); icv.width = ISH; icv.height = ISV;
+{ const x = icv.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < 512; i++) { if (i === 254 || i === 255) continue; const f = i in ART3D.PULL ? ART3D.pulled(i) : ITEM[i] && ART3D.flat(i); if (f) x.drawImage(f, (i & 15) * 16, (i >> 4) * 16); } for (let i = 0; i < 256; i++) { const v = 206 + (hash2(i & 15, i >> 4, 3) * 32 | 0) + (hash2((i & 15) >> 1, i >> 5, 4) * 18 | 0); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(224 + (i & 15), 240 + (i >> 4), 1, 1); } x.fillStyle = '#fff'; x.fillRect(240, 240, 16, 16); icv.px = x.getImageData(0, 0, ISH, ISV).data; }
 const texI = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texI); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, icv);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
@@ -138,7 +138,7 @@ function towerAt(rx, rz) {
 const towersNear = (x, z, r = 1) => { if (W.gen > 1) return STRUCT3.near('tower', x, z, r * 416 + 60).map(t => ({ x: t.x, z: t.z, y: t.y, key: STRUCT3.eyeChest(t) })); const a = [], rx = Math.floor(x / TREG), rz = Math.floor(z / TREG); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { const t = towerAt(rx + i, rz + j); if (t) a.push(t); } return a; };
 
 function genChunk(cx, cz) {
-  if (END3.here(cx * 16)) return END3.chunk(cx, cz, W);
+  if (END3.here(cx * 16)) return END3.chunk(cx, cz, W); if (NETHER3.here(cx * 16)) return NETHER3.chunk(cx, cz, W);
   const s = W.seed, X0 = cx * 16, Z0 = cz * 16, b = new Uint8Array(HH), bio = new Uint8Array(256);
   const hs = new Int16Array(24 * 24), bs = new Uint8Array(24 * 24);
   for (let z = -4; z < 20; z++) for (let x = -4; x < 20; x++) { const c = column(X0 + x, Z0 + z); hs[(z + 4) * 24 + x + 4] = c.h; bs[(z + 4) * 24 + x + 4] = c.b; }
@@ -268,7 +268,9 @@ function spread(q, sky) {
     }
   }
 }
+const DIM = 11;   // how much of that glow there is
 function lightCell(x, y, z, sky) {     // recompute light after a block change
+  if (sky && NETHER3.here(x)) { setL(x, y, z, 1, O3[get(x, y, z)] ? 0 : DIM); return; }
   const q = [x, y, z, getL(x, y, z, sky)], add = []; setL(x, y, z, sky, 0);
   for (let i = 0; i < q.length; i += 4) {
     const l = q[i + 3];
@@ -285,17 +287,17 @@ function lightCell(x, y, z, sky) {     // recompute light after a block change
   spread(add, sky);
 }
 function lightChunk(c) {
-  const X0 = c.cx * 16, Z0 = c.cz * 16, top = new Int16Array(256), qs = [], qb = []; let mx = 0;
-  for (let i = 0; i < 256; i++) {
+  const X0 = c.cx * 16, Z0 = c.cz * 16, top = new Int16Array(256), qs = [], qb = [], hot = NETHER3.here(X0); let mx = 0; if (hot) for (let i = 0; i < HH; i++) c.l[i] = O3[c.b[i]] ? 0 : DIM << 4;
+  if (!hot) for (let i = 0; i < 256; i++) {
     let y = H - 1, l = 15; while (y >= 0) { const id = c.b[y * 256 + i]; if (O3[id]) break; const a = attOf(id); if (a > 1) l -= a; if (l <= 0) break; if (l < 15 && a === 1) l--; if (l <= 0) break; c.l[y * 256 + i] = l << 4; y--; }
     top[i] = y + 1; mx = Math.max(mx, y + 1);
   }
-  for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+  if (!hot) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
     const i = z * 16 + x; let t = top[i]; const e = x === 0 || z === 0 || x === 15 || z === 15;
     let hi = t; if (x > 0) hi = Math.max(hi, top[i - 1]); if (x < 15) hi = Math.max(hi, top[i + 1]); if (z > 0) hi = Math.max(hi, top[i - 16]); if (z < 15) hi = Math.max(hi, top[i + 16]); if (e) hi = Math.max(hi, t + 1);
     for (let y = t; y <= Math.min(H - 1, Math.max(hi, t + 8)); y++) qs.push(X0 + x, y, Z0 + z);
   }
-  for (let i = 0; i < HH; i++) { const e = LIGHT3[c.b[i]]; if (e) { c.l[i] = (c.l[i] & 240) | e; qb.push(X0 + (i & 15), i >> 8, Z0 + (i >> 4 & 15)); } }
+  for (let i = 0; i < HH; i++) { const e = LIGHT3[c.b[i]]; if (e) { c.l[i] = (c.l[i] & 240) | e; if (c.b[i] === T.LAVA && c.b[i + 256] === T.LAVA) continue; qb.push(X0 + (i & 15), i >> 8, Z0 + (i >> 4 & 15)); } }
   // exchange with neighbours that are already lit
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const n = W.chunks.get(ck(c.cx + dx, c.cz + dz)); if (!n || !n.lit) continue;
@@ -304,7 +306,7 @@ function lightChunk(c) {
       for (let y = 0; y < H; y++) {
         const A = c.l[y * 256 + az * 16 + ax], B = n.l[y * 256 + bz * 16 + bx]; if (A === B) continue;
         const sa = A >> 4, sb = B >> 4, ba = A & 15, bb = B & 15;
-        if (sa > sb + 1) qs.push(X0 + ax, y, Z0 + az); else if (sb > sa + 1) qs.push(n.cx * 16 + bx, y, n.cz * 16 + bz);
+        if (hot) { /* the same everywhere */ } else if (sa > sb + 1) qs.push(X0 + ax, y, Z0 + az); else if (sb > sa + 1) qs.push(n.cx * 16 + bx, y, n.cz * 16 + bz);
         if (ba > bb + 1) qb.push(X0 + ax, y, Z0 + az); else if (bb > ba + 1) qb.push(n.cx * 16 + bx, y, n.cz * 16 + bz);
       }
     }
@@ -345,7 +347,7 @@ function meshChunk(c) {
   for (let y = 0; y < H; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
     const i = (y + 1) * PL + (z + 1) * PS + x + 1, id = pb[i]; if (!id) continue;
     const L0 = pl[i], sk = (L0 >> 4) * 17, bl = (L0 & 15) * 17;
-    if (CROSS.has(id)) { wOp.need(); wOp.need(); cross(wOp, x, y, z, FACE[id][1], sk, bl, c.cx * 16 + x, c.cz * 16 + z, id); continue; }
+    if (CROSS.has(id)) { wOp.need(); wOp.need(); cross(wOp, x, y, z, id === T.ROOTS && pb[i - PL] === T.WNYL ? L.wroots : FACE[id][1], sk, bl, c.cx * 16 + x, c.cz * 16 + z, id); continue; }
     if (id === T.TORCH) { // leans out from a wall when there is no floor under it
       let M = mT(x + .5, y, z + .5); if (!S3[pb[i - PL]]) { const t = .38; if (S3[pb[i + 1]]) M = mMul(mT(x + 1.02, y + .2, z + .5), mZ(t)); else if (S3[pb[i - 1]]) M = mMul(mT(x - .02, y + .2, z + .5), mZ(-t)); else if (S3[pb[i + PS]]) M = mMul(mT(x + .5, y + .2, z + 1.02), mX(-t)); else if (S3[pb[i - PS]]) M = mMul(mT(x + .5, y + .2, z - .02), mX(t)); }
       torch(wOp, M, sk); continue;
@@ -357,9 +359,11 @@ function meshChunk(c) {
     if (isChest(id)) { if (c.skips && c.skips.has(i)) continue; box(wOp, -.4375, 0, -.4375, .4375, .875, .4375, FACE[id], sk, bl, { M: mMul(mT(x + .5, y, z + .5), mY(-DIRN[id] * Math.PI / 2)), dir: DIRN[id] }); continue; }
     if (id === T.BEDROLL) { box(wOp, x + .03, y, z, x + .97, y + .3125, z + 1, [L.bedtop, L.bedside, L.planks, L.bedend], sk, bl, { rise: 1 }); continue; }
     if (id === T.CACTUS) { box(wOp, x + .0625, y, z + .0625, x + .9375, y + 1, z + .9375, FACE[id], sk, bl); continue; }
+    if (id === T.FIRE) { for (const [x0, z0, x1, z1, u] of [[.06, .12, .94, .12, .10], [.06, .88, .94, .88, -.10], [.12, .06, .12, .94, .10], [.88, .06, .88, .94, -.10], [.1, .1, .9, .9, 0], [.9, .1, .1, .9, 0]]) { wOp.need(); const ax = z0 === z1 ? 0 : x0 === x1 ? u : 0, az = z0 === z1 ? u : 0; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) wOp.p(x + (a ? x1 : x0) + (b ? ax * 1.5 : 0), y + b * 1.12, z + (a ? z1 : z0) + (b ? az * 1.5 : 0), a * 16, b * 16, L.flame0, sk, 255, 127, 0, 6 | 9 << 3); } continue; }
+    if (id === T.NPORTAL) { const q = n => n === T.NPORTAL || n === T.OBSIDIAN, ew = q(pb[i + 1]) && q(pb[i - 1]); for (const d of [.40, .60]) { wOp.need(); for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) ew ? wOp.p(x + a, y + b, z + d, a * 16, b * 16, L.nport0, sk, 255, 127, 0, 4 | 9 << 3) : wOp.p(x + d, y + b, z + a, a * 16, b * 16, L.nport0, sk, 255, 127, 0, 0 | 9 << 3); } continue; }
     if (id === T.PORTAL) { for (const f of [2, 3]) { wOp.need(); const C = FC[f]; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) wOp.p(x + C.o[0] + C.U[0] * a, y + .72, z + C.o[2] + C.U[2] * a + C.V[2] * b, a * 16, b * 16, FACE[id][0], sk, 255, 127, 0, f | 7 << 3); } continue; }
     if (PART[id] || id === T.CAMPFIRE) { odd(id, c.cx * 16 + x, y, c.cz * 16 + z, x, z, sk, bl); continue; }
-    const wat = id === T.WATER, w = wat || id === T.ICE ? wWa : wOp, surf = wat && pb[i + PL] !== T.WATER;
+    const wat = id === T.WATER, w = wat || id === T.ICE ? wWa : wOp, surf = (wat || id === T.LAVA) && pb[i + PL] !== id;
     let F4 = FACE[id]; if (id === T.GRASS) { const k = c.bio[z * 16 + x], q = GT[k] ? k : 1; F4 = [L['gtop' + q], pb[i + PL] === T.SNOW ? L.snowside : L['gside' + q], L.dirt, 0]; }
     for (let f = 0; f < 6; f++) {
       const C = FC[f], ni = i + C.dn, nb = pb[ni]; if (O3[nb]) continue; if (nb === id && id !== T.LEAVES && id !== T.SLEAVES && id !== T.PLEAVES) continue; if (wat && nb && S3[nb] && f !== 2) continue;
@@ -498,6 +502,13 @@ const M3 = {
   ender: { r: .3, h: 2.8, hp: 36, speed: 3, dmg: 5, hostile: true, calm: true, name: 'an Ender Walker', drops: [[I.EYE, 0, 1]] },
   dragon: { r: 2.3, h: 2.6, hp: 200, speed: 0, hostile: true, boss: true, own: true, name: 'the Ender Dragon', drops: [] },   // own: moved by js/end3d.js
   crystal: { r: .7, h: 1.8, hp: 1, speed: 0, own: true, drops: [] },
+  zpig: { r: .32, h: 1.95, hp: 20, speed: 2.4, dmg: 5, hostile: true, pack: true, hot: true, name: 'a Zombie Piglin', drops: [[I.NUGGET, 0, 3], [I.GOLD, 0, 1]] },   // pack: hit one, and all of them come
+  ashen: { r: .32, h: 2.35, hp: 24, speed: 2.8, dmg: 6, hostile: true, hot: true, name: 'an Ashen Guard', drops: [[I.COAL, 0, 2], [I.QUARTZ, 0, 1]] },
+  blaze: { r: .34, h: 1.8, hp: 24, speed: 3, hostile: true, hot: true, ai: true, name: 'a Blaze', drops: [[I.BLAZEROD, 0, 1]] },   // ai: moved by js/nether3d.js
+  ghast: { r: 2, h: 4, hp: 14, speed: 3, hostile: true, hot: true, ai: true, far: 100, name: 'a Ghast', drops: [[I.TEAR, 1, 1], [I.COAL, 0, 2]] },
+  magma: { r: .62, h: 1.25, hp: 18, speed: 3, dmg: 5, hostile: true, hot: true, ai: true, big: true, name: 'a Magma Cube', drops: [[I.MCREAM, 0, 1]] },
+  magmini: { r: .32, h: .64, hp: 5, speed: 3, dmg: 2, hostile: true, hot: true, ai: true, name: 'a small Magma Cube', drops: [] },
+  fball: { r: .5, h: .9, hp: 1, speed: 0, hot: true, ai: true, far: 100, name: 'a fireball', drops: [] },
   boomcap: { r: .38, h: 1.45, hp: 16, speed: 2.5, hostile: true, name: 'a Boomcap', drops: [[I.COAL, 1, 2]] },
 };
 function mob(type, x, y, z, hp) { const d = M3[type]; return { type, d, x, y, z, r: d.r, h: d.h, vx: 0, vy: 0, vz: 0, yaw: Math.random() * TAU, hp: hp || d.hp, ai: Math.random() * 3, walk: false, cd: 0, hurtT: 0, flee: 0, fuse: 0, shoot: 2, anim: 0, gait: 0, dying: 0, onGround: false, burn: 0, step: 0 }; }
@@ -510,10 +521,10 @@ const hurtAny = (p, dmg, cause, dx, dz) => p === G.player ? hurt3(dmg, cause, dx
 function critFx(x, y, z, h) { for (let i = 0; i < 20; i++) { const a = Math.random() * TAU, q = 1.6 + Math.random() * 3.4; part3(x + Math.cos(a) * .3, y + h * (.35 + Math.random() * .6), z + Math.sin(a) * .3, Math.cos(a) * q, 1.2 + Math.random() * 2.6, Math.sin(a) * q, .45 + Math.random() * .4, .13 + Math.random() * .07, ['#fff6cf', '#ffe49a', '#e6c06a', '#ffffff'][i & 3], 7, { star: Math.random() * TAU, spin: (Math.random() - .5) * 9, glow: 1.1 }); } }
 function hurtMob(m, dmg, dx, dz, kb = 7, by = 0) {
   if (m.dead || m.dying || m.hurtT > .12) return; if (SHARE.role === 'guest') { SHARE.tell({ t: 'atk', n: m.nid, dmg, dx, dz, kb }); m.hurtT = .35; puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); sfx('cry', m.type); return; }
-  if (m.d.own) { END3.hit(m, dmg, by); return; } if (m.d.calm) m.mad = 15;
+  if (m.d.own) { END3.hit(m, dmg, by); return; } if (m.type === 'fball') { NETHER3.hit(m, dmg, dx, dz, by); return; } if (m.d.calm) m.mad = 15; if (m.d.pack) for (const q of G.mobs) if (q.type === m.type && Math.hypot(q.x - m.x, q.z - m.z) < 26) { q.mad = 22; q.mind = 6; }
   const loud = nearMe(m.x, m.y, m.z); m.hp -= dmg; m.hurtT = .35; const l = Math.hypot(dx, dz) || 1; m.vx = dx / l * kb; m.vz = dz / l * kb; m.vy = 5.5; m.flee = m.d.hostile ? 0 : 5; m.fuse = Math.max(0, m.fuse - .4);
   puff(m.x, m.y + m.h * .6, m.z, 5, ['#ff5d5d', '#ffb0a0'], 3); if (by || kb !== 7 && kb !== 10) sfxAt(loud, 'thump');
-  if (m.hp <= 0) { m.dying = .001; if (by) SHARE.to(by, { t: 'kill', k: m.type }); else { G.stats.kills++; if (m.d.hostile) GOALS3.on('kill', m.type); } for (const [id, a, b] of m.d.drops) { const n = a + (Math.random() * (b - a + 1) | 0); if (n > 0) drop(m.x, m.y + .5, m.z, newSlot(id, n)); } sfxAt(loud, 'cry', m.type + '!'); } else sfxAt(loud, 'cry', m.type);
+  if (m.hp <= 0) { m.dying = .001; if (by) SHARE.to(by, { t: 'kill', k: m.type }); else { G.stats.kills++; if (m.d.hostile) GOALS3.on('kill', m.type); } for (const [id, a, b] of m.d.drops) { const n = a + (Math.random() * (b - a + 1) | 0); if (n > 0) drop(m.x, m.y + .5, m.z, newSlot(id, n)); } sfxAt(loud, 'cry', m.type + '!'); NETHER3.died(m); } else sfxAt(loud, 'cry', m.type);
 }
 // can this creature really see you? checks eye to head and to chest, so a wall means no
 function sees(m, p) { const y = m.y + m.h * .8; for (const ty of [eye(p) - .1, p.y + .7]) { const dx = p.x - m.x, dy = ty - y, dz = p.z - m.z, l = Math.hypot(dx, dy, dz) || 1, a = dx / l || 1e-6, b = dy / l || 1e-6, c = dz / l || 1e-6; if (!ray(m.x, y, m.z, a, b, c, l, true)) return true; } return false; }
@@ -523,12 +534,13 @@ function blink(m, p) { for (let i = 0; i < 10; i++) { const a = Math.random() * 
 function updateMob(m, dt) {
   if (m.d.own) { END3.update(m, dt); return; }
   if (m.dying) { m.dying += dt; m.hurtT = .2; m.vy = Math.max(-40, m.vy - 27 * dt); m.vx *= Math.pow(.02, dt); m.vz *= Math.pow(.02, dt); move3(m, dt); if (m.dying > .85) { m.dead = true; puff(m.x, m.y + .35, m.z, 16, ['#ffffff', '#dfe6f2', '#c1cadb'], 2.4, -1.5); sfx('pop'); } return; }
+  if (m.d.ai) { NETHER3.update(m, dt); return; } if (!m.d.hot && m.hurtT <= 0 && inBlock(m, i => i === T.LAVA || i === T.FIRE)) hurtMob(m, 4, 0, 0, 0, 0);
   const p = nearest(m.x, m.y, m.z), d = m.d; m.cd -= dt; m.hurtT -= dt; m.flee -= dt; m.ai -= dt;
   const dx = p.x - m.x, dy = p.y - m.y, dz = p.z - m.z, dist = Math.hypot(dx, dz), D = Math.hypot(dist, dy);
   if (D > 90 && !d.home || m.y < -10 || (d.hostile && D > 60)) { m.dead = true; return; } if (D > 70 && d.home) return;
   if (!chunkAt(F(m.x), F(m.z))) return;
-  if (d.calm) { m.mad = (m.mad || 0) - dt; if (m.mad <= 0 && !G.creative) for (const q of crew()) if (q.alive && glared(q, m)) { m.mad = 15; m.mind = 6; sfxAt(D, 'cry', 'ender!'); break; } if ((m.mad > 0 && D > 6 && Math.random() < dt * .5) || (m.hurtT > .2 && Math.random() < dt * 3)) blink(m, p); if (G.daylight > .75 && !END3.inside(m) && getL(F(m.x), F(m.y + 1), F(m.z), 1) >= 14) { m.dead = true; puff(m.x, m.y + 1.3, m.z, 16, ['#d9a2ff', '#a45cff', '#6a2fb0'], 3, 1); return; } }
-  const wet = inBlock(m, i => i === T.WATER), angry = d.hostile && (!d.calm || m.mad > 0); let go = 0, sp = d.speed * (d.calm && angry ? 1.75 : 1), jump = false, face = null;
+  if (d.calm) { m.mad = (m.mad || 0) - dt; if (m.mad <= 0 && !G.creative) for (const q of crew()) if (q.alive && glared(q, m)) { m.mad = 15; m.mind = 6; sfxAt(D, 'cry', 'ender!'); break; } if ((m.mad > 0 && D > 6 && Math.random() < dt * .5) || (m.hurtT > .2 && Math.random() < dt * 3)) blink(m, p); if (G.daylight > .75 && !END3.inside(m) && !NETHER3.inside(m) && getL(F(m.x), F(m.y + 1), F(m.z), 1) >= 14) { m.dead = true; puff(m.x, m.y + 1.3, m.z, 16, ['#d9a2ff', '#a45cff', '#6a2fb0'], 3, 1); return; } }
+  if (d.pack) m.mad = (m.mad || 0) - dt; const wet = inBlock(m, i => i === T.WATER || i === T.LAVA), angry = d.hostile && (!(d.calm || d.pack) || m.mad > 0); let go = 0, sp = d.speed * ((d.calm || d.pack) && angry ? 1.75 : 1), jump = false, face = null;
   if (d.hostile) { m.look = (m.look || 0) - dt; if (m.look <= 0) { m.look = .2; m.seen = D < 26 && sees(m, p); if (m.seen) m.mind = 6; } m.mind = (m.mind || 0) - dt; }
   if (angry && p.alive && !G.creative && D < 26 && (m.seen || m.mind > 0)) {
     face = Math.atan2(-dx, -dz); go = 1;
@@ -555,12 +567,13 @@ function updateMob(m, dt) {
   move3(m, dt); if (m.type === 'skitter' && m.wall && go) m.vy = 4;
   { const near = D < (d.hostile ? 20 : 7) && p.alive && (!d.hostile || m.seen), a = near ? clamp(wrapA(Math.atan2(-dx, -dz) - m.yaw), -1, 1) : Math.sin(m.x * 3 + G.run * .7) * .35 * (Math.sin(G.run * .31 + m.z) > .2 ? 1 : 0), b = near ? clamp(Math.atan2(eye(p) - (m.y + m.h * .8), dist), -.5, .5) : 0, k = Math.min(1, dt * 6); m.hy = (m.hy || 0) + (a - (m.hy || 0)) * k; m.nod = (m.nod || 0) + (b - (m.nod || 0)) * k; }
   const spd = Math.hypot(m.vx, m.vz); m.anim += spd * dt * 3.2; m.gait += (clamp(spd / 2, 0, 1) - m.gait) * Math.min(1, dt * 9);
-  if (d.hostile && !d.calm && G.daylight > .75 && !END3.inside(m) && getL(F(m.x), F(m.y + 1), F(m.z), 1) >= 14) { m.burn += dt; if (Math.random() < dt * 14) part3(m.x + (Math.random() - .5) * .6, m.y + Math.random() * m.h, m.z + (Math.random() - .5) * .6, 0, 1.6, 0, .6, .1, Math.random() < .5 ? '#cbd5ff' : '#8c9bd6', -3); if (m.burn > 3) { m.dead = true; puff(m.x, m.y + m.h / 2, m.z, 14, ['#cbd5ff', '#8c9bd6'], 2, -2); } }
+  if (d.hostile && !d.calm && !d.hot && G.daylight > .75 && !END3.inside(m) && !NETHER3.inside(m) && getL(F(m.x), F(m.y + 1), F(m.z), 1) >= 14) { m.burn += dt; if (Math.random() < dt * 14) part3(m.x + (Math.random() - .5) * .6, m.y + Math.random() * m.h, m.z + (Math.random() - .5) * .6, 0, 1.6, 0, .6, .1, Math.random() < .5 ? '#cbd5ff' : '#8c9bd6', -3); if (m.burn > 3) { m.dead = true; puff(m.x, m.y + m.h / 2, m.z, 14, ['#cbd5ff', '#8c9bd6'], 2, -2); } }
 }
 // villagers and animals that belong to a village move in once the ground there exists
 function moveIn() { for (let i = W.guests.length - 1; i >= 0; i--) { const [t, x, z] = W.guests[i], c = chunkAt(F(x), F(z)); if (!c || !(c.meshed || (SHARE.role && c.lit))) continue; W.guests.splice(i, 1); let y = H - 2; while (y > 1 && !S3[get(F(x), y, F(z))]) y--; const m = mob(t, x, y + 1.01, z); m.hx = x; m.hz = z; G.mobs.push(m); } }
 function spawn3(dt) {
   G.spawnT -= dt; if (G.spawnT > 0) return; G.spawnT = .8; const all = crew().filter(q => q.alive), p = all[Math.random() * all.length | 0]; if (!p) return; if (all.length > 1) G.spawnT = .8 / Math.min(4, all.length); let ho = 0, an = 0; for (const m of G.mobs) if (!m.d.home && Math.hypot(m.x - p.x, m.z - p.z) < 70) m.d.hostile ? ho++ : an++; if (G.mobs.length > 90) return;
+  if (NETHER3.inside(p)) { NETHER3.spawn(p); return; }
   if (END3.inside(p)) { if (G.creative || G.mobs.filter(m => m.type === 'ender' && Math.hypot(m.x - p.x, m.z - p.z) < 70).length > 5) return; const a = Math.random() * TAU, r = 18 + Math.random() * 28, x = F(p.x + Math.cos(a) * r), z = F(p.z + Math.sin(a) * r), y = END3.ground(x, z), c = chunkAt(x, z); if (y && c && c.lit && S3[get(x, y - 1, z)] && !hits(x + .5, y + .01, z + .5, .3, 2.8)) G.mobs.push(mob('ender', x + .5, y + .01, z + .5)); return; }
   const night = G.daylight < .45, a = Math.random() * TAU, r = 26 + Math.random() * 22, x = F(p.x + Math.cos(a) * r), z = F(p.z + Math.sin(a) * r), c = chunkAt(x, z); if (!c || !c.lit) return;
   const seenAt = y => all.some(p => { const look = dirOf(p.yaw, p.pitch), dx = x + .5 - p.x, dy = y + 1 - eye(p), dz = z + .5 - p.z, l = Math.hypot(dx, dy, dz); return l < 24 || ((dx * look[0] + dy * look[1] + dz * look[2]) / l > .25 && !ray(p.x, eye(p), p.z, dx / l || 1e-6, dy / l || 1e-6, dz / l || 1e-6, l - 1, true)); });
@@ -585,7 +598,7 @@ function throwItem(slot) { const p = G.player, d = dirOf(p.yaw, p.pitch); drop(p
 function updateDrop(d, dt) {
   d.age += dt; d.delay -= dt; d.a += dt * 1.8; const p = nearest(d.x, d.y, d.z), own = p === G.player, dx = p.x - d.x, dy = p.y + .8 - d.y, dz = p.z - d.z, l = Math.hypot(dx, dy, dz);
   if (d.delay <= 0 && p.alive && l < 2.2 && (own ? canFit(p, d.slot.id) : SHARE.fits(p, d.slot.id))) { if (l < .9) { if (own) { if (pickupDrop(d)) return; } else { SHARE.to(p.id, { t: 'give', s: d.slot }); d.dead = true; return; } } else { d.vx += dx / l * 45 * dt; d.vy += dy / l * 45 * dt; d.vz += dz / l * 45 * dt; } }
-  if (inBlock(d, i => i === T.WATER)) d.vy += (1.2 - d.vy) * dt * 6; else d.vy -= 22 * dt;
+  const NS = [T.DEBRIS, T.NETHB]; if (inBlock(d, i => i === T.LAVA || i === T.FIRE)) { if (NS.includes(d.slot.id) || (d.slot.id >= I.NPICK && d.slot.id < I.NETHERSET + 4) || d.slot.id === I.SCRAP || d.slot.id === I.NINGOT) d.vy += (1.4 - d.vy) * dt * 6; else { d.dead = true; puff(d.x, d.y + .2, d.z, 6, ['#ff9a3c', '#5b5b66'], 1.5, -1); sfxAt(l, 'fizz'); return; } } else if (inBlock(d, i => i === T.WATER)) d.vy += (1.2 - d.vy) * dt * 6; else d.vy -= 22 * dt;
   move3(d, dt); const k = Math.pow(d.onGround ? .002 : .5, dt); d.vx *= k; d.vz *= k; if (d.age > 300 || d.y < -20) d.dead = true;
 }
 function part3(x, y, z, vx, vy, vz, life, size, color, grav = 16, more) { if (G.parts.length < 900) { const q = { x, y, z, ox: x, oy: y, oz: z, vx, vy, vz, life, max: life, size, c: colArr(color), grav }; if (more) Object.assign(q, more); G.parts.push(q); } }
@@ -604,15 +617,15 @@ function updateProj(dt) {
   for (const a of G.proj) {
     a.t += dt; if (a.t > 12) a.dead = true; if (a.stuck) { if (!a.mob && a.t > .5 && !a.ghost) { const p = nearest(a.x, a.y, a.z); if (p.alive && Math.hypot(p.x - a.x, p.y + .9 - a.y, p.z - a.z) < 1.4) { if (p !== G.player) { if (SHARE.fits(p, I.ARROW)) { SHARE.to(p.id, { t: 'give', s: newSlot(I.ARROW, 1) }); a.dead = true; } } else if (addToSlots(p.inv, I.ARROW, 1, INV_ORDER) === 0) { a.dead = true; sfx('pickup'); } } } continue; }
     if (a.crit) part3(a.x, a.y, a.z, (Math.random() - .5) * .6, (Math.random() - .5) * .6, (Math.random() - .5) * .6, .4, .09, '#ffe49a', 2, { star: Math.random() * TAU, spin: 5, glow: .9 });
-    if (a.fire) for (let i = 0; i < 3; i++) part3(a.x + (Math.random() - .5) * .5, a.y + (Math.random() - .5) * .5, a.z + (Math.random() - .5) * .5, 0, .2, 0, .6, .2, ['#d9a2ff', '#a45cff', '#ff9df5'][i], -.2, { glow: 1.4 });
+    if (a.fire) for (let i = 0; i < 3; i++) part3(a.x + (Math.random() - .5) * .5, a.y + (Math.random() - .5) * .5, a.z + (Math.random() - .5) * .5, 0, .2, 0, .6, .2, (a.fire > 1 ? ['#ffe58a', '#ff9a3c', '#ff5a1f'] : ['#d9a2ff', '#a45cff', '#ff9df5'])[i], -.2, { glow: 1.4 });
     const n = 4; if (!a.fire) a.vy -= 11 * dt;
     for (let s = 0; s < n && !a.dead && !a.stuck; s++) {
       a.x += a.vx * dt / n; a.y += a.vy * dt / n; a.z += a.vz * dt / n;
-      if (a.fire && (a.y < 5 || solid(F(a.x), F(a.y), F(a.z)))) { if (!a.ghost && a.y > 5) END3.burst(a); a.dead = true; break; }
+      if (a.fire && (a.y < 5 || solid(F(a.x), F(a.y), F(a.z)))) { if (!a.ghost && a.y > 5 && a.fire < 2) END3.burst(a); if (a.fire > 1) puff(a.x, a.y, a.z, 8, ['#ffe58a', '#ff9a3c', '#5b5b66'], 2, 2); a.dead = true; break; }
       if (solid(F(a.x), F(a.y), F(a.z))) { a.stuck = true; sfxAt(nearMe(a.x, a.y, a.z), 'thunk'); if (a.mob) a.t = 9; break; }
       const w = a.fire ? .6 : .12, inB = e => Math.abs(a.x - e.x) < e.r + w && Math.abs(a.z - e.z) < e.r + w && a.y > e.y - w && a.y < e.y + e.h + w;
       if (a.ghost) continue;
-      for (const p of crew()) if (!a.dead && p.alive && (a.mob || (SHARE.role && (p.id || 0) !== a.by)) && inB(p)) { if (a.fire) END3.burst(a); hurtAny(p, a.dmg, a.fire ? 'dragon breath' : a.mob ? 'a Thornback' : 'an arrow from ' + SHARE.nameOf(a.by), a.vx, a.vz); a.dead = true; }
+      for (const p of crew()) if (!a.dead && p.alive && (a.mob || (SHARE.role && (p.id || 0) !== a.by)) && inB(p)) { if (a.fire === 1) END3.burst(a); hurtAny(p, a.dmg, a.fire > 1 ? 'a Blaze' : a.fire ? 'dragon breath' : a.mob ? 'a Thornback' : 'an arrow from ' + SHARE.nameOf(a.by), a.vx, a.vz); a.dead = true; }
       if (!a.mob && !a.dead) for (const m of G.mobs) if (!m.dead && inB(m)) { m.hurtT = 0; if (a.crit) { critFx(m.x, m.y, m.z, m.h); sfxAt(nearMe(m.x, m.y, m.z), 'crit'); SHARE.crit(m); } hurtMob(m, a.dmg, a.vx, a.vz, 6, a.by); a.dead = true; break; }
     }
   }
@@ -648,7 +661,7 @@ function die3(cause) {
   for (let i = 0; i < 36; i++) if (p.inv[i]) { drop(p.x, p.y + .8, p.z, p.inv[i], (Math.random() - .5) * 6, 4, (Math.random() - .5) * 6, 1.5); p.inv[i] = null; }
   puff(p.x, p.y + 1, p.z, 24, ['#ffffff', '#ff8a8a'], 4, -1); sfx('death'); STATE = 'dead'; unlock(); setTimeout(showGameOver, 1300);
 }
-function respawn3() { const p = G.player, s = W.spawn; Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, alive: true, invul: 3, air: 10, peak: s.y, bow: 0, fly: false, glide: false, rocket: 0, pitch: -.1 }); G.mobs = G.mobs.filter(m => !m.d.hostile || m.d.own); G.hurtFlash = 0; prime(2); }
+function respawn3() { const p = G.player, s = W.spawn; Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, alive: true, invul: 3, air: 10, peak: s.y, bow: 0, fly: false, glide: false, rocket: 0, burn: 0, gateT: 0, pitch: -.1 }); G.mobs = G.mobs.filter(m => !m.d.hostile || m.d.own); G.hurtFlash = 0; prime(2); }
 // ---- elytra: you fall along the way you look, trading height for speed and back. Same feel as in the classic game,
 // worked out for any frame rate (its numbers are blocks per twentieth of a second).
 const winged = p => !!p.arm[1] && p.arm[1].id === I.ELYTRA && p.arm[1].d > 1;
@@ -671,10 +684,10 @@ function updateP(dt) {
   if (ctl && JOY.active) { mx = JOY.x; mz = -JOY.y; run = Math.hypot(JOY.x, JOY.y) > .95 && mz > .6; }
   const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; } const jump = K('Space'); p.sneak = !!(K('KeyC') && !p.fly);
   run = run && mz > 0 && (p.food > 6 || G.creative) && !p.sneak; p.run = run && l > .1;
-  const dry = !p.wet, wet = p.wet = inBlock(p, i => i === T.WATER); if (wet && dry && p.vy < -5 && !p.boat) { sfx('splash'); for (let i = 0; i < 22; i++) { const a = Math.random() * TAU, v = 1 + Math.random() * 2; part3(p.x + Math.cos(a) * .4, p.y + .5, p.z + Math.sin(a) * .4, Math.cos(a) * v, 2 + Math.random() * 3, Math.sin(a) * v, .7, .07, '#dff1ff', 12); } }
+  const lava = p.lava = inBlock(p, i => i === T.LAVA), dry = !p.wet, wet = p.wet = inBlock(p, i => i === T.WATER) || lava; if (wet && dry && p.vy < -5 && !p.boat && !lava) { sfx('splash'); for (let i = 0; i < 22; i++) { const a = Math.random() * TAU, v = 1 + Math.random() * 2; part3(p.x + Math.cos(a) * .4, p.y + .5, p.z + Math.sin(a) * .4, Math.cos(a) * v, 2 + Math.random() * 3, Math.sin(a) * v, .7, .07, '#dff1ff', 12); } }
   const lad = p.lad = !p.fly && inBlock(p, i => i === T.LADDER);
   const tapJ = jump && !p.jumpWas; p.jumpWas = jump; if (p.glide && (p.onGround || wet || lad || p.fly || p.boat || !winged(p))) { p.glide = false; p.rocket = 0; } else if (!p.glide && tapJ && !p.onGround && !wet && !lad && !p.fly && !p.boat && p.vy < 1 && winged(p)) { p.glide = true; p.rocket = 0; sfx('wings'); GOALS3.on('glide'); }
-  let sp = p.fly ? (run ? 19 : 10) : run ? 6.1 : p.sneak ? 1.6 : 4.4; if (wet && !p.fly) sp *= .55; if (p.bow > 0 || p.eat > 0) sp *= .4;
+  let sp = p.fly ? (run ? 19 : 10) : run ? 6.1 : p.sneak ? 1.6 : 4.4; if (wet && !p.fly) sp *= lava ? .34 : .55; if (p.onGround && get(F(p.x), F(p.y - .1), F(p.z)) === T.SOUL) sp *= .55; if (p.bow > 0 || p.eat > 0) sp *= .4;
   const s = Math.sin(p.yaw), c = Math.cos(p.yaw), tx = (mx * c - mz * s) * sp, tz = (-mx * s - mz * c) * sp, k = 1 - Math.exp(-dt * (p.fly ? 7 : p.onGround ? 14 : wet ? 6 : 3.2)); if (p.glide) soar(p, dt); else { p.vx += (tx - p.vx) * k; p.vz += (tz - p.vz) * k; }
   if (p.glide) { /* soar() did it */ } else if (p.fly) { const v = ((jump ? 1 : 0) - (K('KeyC') ? 1 : 0)) * 9; p.vy += (v - p.vy) * (1 - Math.exp(-dt * 9)); }
   else if (lad) { p.vy = jump || (p.wall && mz > 0) || (mz > 0 && p.pitch > .5) ? 3.2 : p.sneak ? 0 : -2.4; }
@@ -686,9 +699,12 @@ function updateP(dt) {
   if (p.onGround && l > .1) { p.bob += Math.hypot(p.vx, p.vz) * dt; p.step += Math.hypot(p.vx, p.vz) * dt; if (p.step > (p.sneak ? 9 : 1.75)) { p.step = 0; const g = get(F(p.x), F(p.y - .2), F(p.z)) || T.DIRT; sfx('step', matOf(g)); if (p.run) for (let i = 0; i < 2; i++) part3(p.x + (Math.random() - .5) * .4, p.y + .05, p.z + (Math.random() - .5) * .4, -p.vx * .12, 1 + Math.random(), -p.vz * .12, .35, .07, '#ffffff', 12, bitOf(g, 0)); } }
   if (p.onGround || wet || lad || p.fly) { if (p.onGround && !was && !wet && !lad) { const f = p.peak - p.y; if (p.noFall) p.noFall = false; else if (f > 3.6) { p.invul = 0; hurt3(F(f - 3), 'a long fall'); } if (f > 1) { const g = get(F(p.x), F(p.y - .2), F(p.z)) || T.DIRT; dust(p.x - .5, p.y, p.z - .5, g); sfx('land', matOf(g)); } } p.peak = p.y; } else if (!p.glide || p.vy <= -12) p.peak = Math.max(p.peak, p.y);
   if (inBlock({ x: p.x, y: p.y, z: p.z, r: p.r + .1, h: p.h }, i => i === T.CACTUS)) hurt3(1, 'a Cactus');
+  if (G.creative || (wet && !lava)) { if (p.burn > 0 && wet) sfx('fizz'); p.burn = 0; } else if (lava) { p.burn = 7; p.peak = p.y; hurt3(4, 'lava'); } else if (inBlock(p, i => i === T.FIRE)) { p.burn = Math.max(p.burn || 0, 4); hurt3(1, 'fire'); }
+  if (p.burn > 0) { p.burn -= dt; p.burnT = (p.burnT || 0) - dt; if (p.burnT <= 0) { p.burnT = 1; if (!lava) { const i = p.invul; p.invul = 0; hurt3(1, 'fire'); p.invul = Math.max(i, .1); } } if (Math.random() < dt * 14) part3(p.x + (Math.random() - .5) * .6, p.y + Math.random() * 1.6, p.z + (Math.random() - .5) * .6, 0, 1.2, 0, .5, .1, Math.random() < .5 ? '#ffb43a' : '#ff6a1f', -2, { glow: 1.6 }); }
+  NETHER3.stand(p, dt);
   if (p.y < -12) { p.invul = 0; hurt3(999, 'the Void'); if (G.creative) { p.y = 90; p.vy = 0; } }
-  if (Math.abs(p.x - END3.EDGE) < 8) { p.x = END3.EDGE + (p.ox < END3.EDGE ? -8 : 8); p.vx = 0; } if (inBlock(p, i => i === T.PORTAL)) END3.enter();
-  p.under = get(F(p.x), F(eye(p)), F(p.z)) === T.WATER;
+  if (Math.abs(p.x - NETHER3.EDGE) < 8) { p.x = NETHER3.EDGE + (p.ox < NETHER3.EDGE ? -8 : 8); p.vx = 0; } if (Math.abs(p.x - END3.EDGE) < 8) { p.x = END3.EDGE + (p.ox < END3.EDGE ? -8 : 8); p.vx = 0; } if (inBlock(p, i => i === T.PORTAL)) END3.enter();
+  p.under = get(F(p.x), F(eye(p)), F(p.z)) === T.WATER; if (NETHER3.inside(p) && !p.neth) { p.neth = 1; } else if (!NETHER3.inside(p)) p.neth = 0;
   if (p.under && !G.creative) { p.air -= dt; if (p.air <= 0) { p.air = 1; p.invul = 0; hurt3(2, 'the deep water'); } } else p.air = Math.min(10, p.air + dt * 4);
   if (!G.creative) {
     p.food = Math.max(0, p.food - dt * (.016 + (p.run ? .04 : 0)));
@@ -713,7 +729,7 @@ function target() {
 const pick = (x, y) => { aimAt(x, y); target(); };   // look at once what is under a finger
 // start a hand movement: mine, hit, place or use
 const hand3 = k => { const p = G.player; p.actK = k; p.actN++; if (k !== 'mine' || p.swing < .15) p.swing = 1; };
-const matOf = id => { const b = BLOCK[id]; return id === T.GRAVEL ? 'gravel' : id === T.SAND ? 'sand' : [T.SNOW, T.SNOWGRASS].includes(id) ? 'snow' : [T.GLASS, T.PANE, T.ICE, T.LAMP, T.VGLASS, T.ROD].includes(id) ? 'glass' : [T.IRONB, T.GOLDB, T.DIAB, T.LANTERN].includes(id) ? 'metal' : b.tool === 'pick' || id === T.BEDROCK ? 'stone' : b.tool === 'axe' ? 'wood' : BLOCKS3.WOOLS.includes(id) || id === T.BEDROLL ? 'cloth' : b.shape === 'leaf' ? 'leaf' : CROSS.has(id) || id === T.GRASS || id === T.HAY ? 'grass' : id === T.WATER ? 'water' : 'dirt'; };
+const matOf = id => { const b = BLOCK[id]; return id === T.GRAVEL ? 'gravel' : id === T.SAND || id === T.SOUL ? 'sand' : id === T.CNYL || id === T.WNYL ? 'grass' : id === T.CWART || id === T.WWART ? 'leaf' : [T.SNOW, T.SNOWGRASS].includes(id) ? 'snow' : [T.GLASS, T.PANE, T.ICE, T.LAMP, T.VGLASS, T.ROD, T.GLOW, T.SHROOM, T.NPORTAL].includes(id) ? 'glass' : [T.IRONB, T.GOLDB, T.DIAB, T.LANTERN, T.NETHB].includes(id) ? 'metal' : b.tool === 'pick' || id === T.BEDROCK ? 'stone' : b.tool === 'axe' ? 'wood' : BLOCKS3.WOOLS.includes(id) || id === T.BEDROLL ? 'cloth' : b.shape === 'leaf' ? 'leaf' : CROSS.has(id) || id === T.GRASS || id === T.HAY ? 'grass' : id === T.WATER ? 'water' : 'dirt'; };
 const useOne = p => { if (G.creative) return; const s = p.held; SHARE.used(s.id); s.n--; if (s.n <= 0) { const i = p.inv.findIndex((q, k) => k > 8 && q && q.id === s.id); p.inv[p.sel] = i >= 0 ? p.inv[i] : null; if (i >= 0) p.inv[i] = null; } };
 function act(dt) {
   const p = G.player, held = p.held, it = held ? ITEM[held.id] : null, tool = it && it.kind === 'tool';
@@ -746,6 +762,7 @@ function act(dt) {
       else if (aim.id === T.BEDROLL) { sleep3(); done = true; }
     }
     if (!done && it && it.kind === 'food' && p.eatCD <= 0) { done = true; if (p.food < 19.5 || it.heal) { p.eat = .001; p.munch = 0; } else toast("You're not hungry", '#fde68a', 1.5); }
+    if (!done && it && it.kind === 'striker' && aim) { done = true; const c = aim.id === T.FIRE || BLOCK[aim.id].rep ? [aim.x, aim.y, aim.z] : [aim.x + aim.n[0], aim.y + aim.n[1], aim.z + aim.n[2]]; if (SHARE.role === 'guest') SHARE.tell({ t: 'strike', x: c[0], y: c[1], z: c[2] }); else NETHER3.strike(...c); if (!G.creative) useDurability(p.sel, 1); }
     if (!done && it && it.kind === 'rocket') { done = true; if (p.glide) { p.rocket = 1.15; useOne(p); sfx('rocket'); } else toast('Rockets push you while you glide with elytra', '#fde68a', 3); }
     if (!done && it && it.kind === 'armor') { const o = p.arm[it.slot]; p.arm[it.slot] = held; p.inv[p.sel] = o; sfx('equip'); done = true; }
     if (!done && it && aim && it.kind === 'tool' && aim.n[1] > 0 && !get(aim.x, aim.y + 1, aim.z)) { const to = it.tool === 'hoe' && [T.GRASS, T.DIRT, T.PATH].includes(aim.id) ? T.FARMLAND : it.tool === 'shovel' && [T.GRASS, T.DIRT].includes(aim.id) ? T.PATH : 0; if (to) { setB(aim.x, aim.y, aim.z, to); sfx('dig', 'dirt'); chips(aim, 5); if (!G.creative) useDurability(p.sel, 1); if (to === T.FARMLAND) GOALS3.on('till'); done = true; } }
@@ -787,7 +804,7 @@ function dropChest(x, y, z) { const k = pk(x, y, z); SHARE.gone(k); const c = W.
 // everything that has to happen when a block goes away: contents spill, the other half of a door goes too
 function clearB(x, y, z, give) {
   const id = get(x, y, z), k = pk(x, y, z); if (isChest(id)) dropChest(x, y, z); if (isFurn(id)) { SHARE.gone(k); const f = W.furn.get(k); if (f) for (const q of [f.in, f.fuel, f.out]) if (q) drop(x + .5, y + .5, z + .5, q); W.furn.delete(k); } W.crops.delete(k);
-  if (isDoor(id)) { const o = BASE[get(x, y + 1, z)] === BASE[id] ? y + 1 : BASE[get(x, y - 1, z)] === BASE[id] ? y - 1 : 0; if (o) setB(x, o, z, 0); } setB(x, y, z, 0); if (give) for (const d of BLOCKS3.drops(id)) drop(x + .5, y + .4, z + .5, newSlot(d[0], d[1]));
+  if (isDoor(id)) { const o = BASE[get(x, y + 1, z)] === BASE[id] ? y + 1 : BASE[get(x, y - 1, z)] === BASE[id] ? y - 1 : 0; if (o) setB(x, o, z, 0); } setB(x, y, z, 0); if (id === T.OBSIDIAN || id === T.NPORTAL) NETHER3.snuff(x, y, z); if (give) for (const d of BLOCKS3.drops(id)) drop(x + .5, y + .4, z + .5, newSlot(d[0], d[1]));
 }
 function pop(x, y, z) { crumbs(x, y, z, get(x, y, z), 5); clearB(x, y, z, !G.creative); }
 function break3(x, y, z) {
@@ -803,14 +820,14 @@ function settle(x, y, z) {   // gravity blocks, unsupported plants & torches, wa
   if (!get(x, y, z)) {
     if (up === T.SAND || up === T.GRAVEL) { let b = y; while (b > 1 && (!get(x, b - 1, z) || BLOCK[get(x, b - 1, z)].rep)) b--; let t = y + 1; while (get(x, t, z) === T.SAND || get(x, t, z) === T.GRAVEL) { setB(x, b++, z, get(x, t, z)); setB(x, t, z, 0); t++; } settle(x, t - 1, z); }
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = get(x + a, y, z + b); if ((n === T.TORCH && !supported(x + a, y, z + b)) || (n === T.LADDER && !supported(x + a, y, z + b))) pop(x + a, y, z + b); }
-    let k = y + 1, n; if (isDoor(up)) pop(x, y + 1, z); while ((n = get(x, k, z)) && (CROSS.has(n) || n === T.CACTUS || n === T.BEDROLL || n === T.CAMPFIRE || (n === T.TORCH && !supported(x, k, z)))) pop(x, k++, z);
-    if (y <= SEA) G.flow.push(x, y, z);
+    let k = y + 1, n; if (isDoor(up)) pop(x, y + 1, z); while ((n = get(x, k, z)) && (CROSS.has(n) || n === T.CACTUS || n === T.BEDROLL || n === T.CAMPFIRE || n === T.FIRE || (n === T.TORCH && !supported(x, k, z)))) pop(x, k++, z);
+    if (y <= (NETHER3.here(x) ? NETHER3.SEA : SEA)) G.flow.push(x, y, z);
   } else { const g = get(x, y, z); if (g === T.SAND || g === T.GRAVEL) { let b = y; while (b > 1 && (!get(x, b - 1, z) || BLOCK[get(x, b - 1, z)].rep)) b--; if (b < y) { setB(x, y, z, 0); setB(x, b, z, g); } } if (get(x, y - 1, z) === T.GRASS && O3[g]) setB(x, y - 1, z, T.DIRT); }
 }
 const supported = (x, y, z) => (get(x, y, z) === T.TORCH && rests(get(x, y - 1, z))) || S3[get(x + 1, y, z)] || S3[get(x - 1, y, z)] || S3[get(x, y, z + 1)] || S3[get(x, y, z - 1)];
 function flowTick(dt) {
   G.flowT -= dt; if (G.flowT > 0 || !G.flow.length) return; G.flowT = .12; const q = G.flow.splice(0, 90), nx = [];
-  for (let i = 0; i < q.length; i += 3) { const x = q[i], y = q[i + 1], z = q[i + 2]; if (y > SEA || get(x, y, z) || !chunkAt(x, z)) continue; if (get(x, y + 1, z) === T.WATER || get(x + 1, y, z) === T.WATER || get(x - 1, y, z) === T.WATER || get(x, y, z + 1) === T.WATER || get(x, y, z - 1) === T.WATER) { setB(x, y, z, T.WATER); for (const d of [0, 1, 3, 4, 5]) if (!get(x + DX[d], y + DY[d], z + DZ[d])) nx.push(x + DX[d], y + DY[d], z + DZ[d]); } }
+  for (let i = 0; i < q.length; i += 3) { const x = q[i], y = q[i + 1], z = q[i + 2]; const hot = NETHER3.here(x), wt = hot ? T.LAVA : T.WATER; if (y > (hot ? NETHER3.SEA : SEA) || get(x, y, z) || !chunkAt(x, z)) continue; if (get(x, y + 1, z) === wt || get(x + 1, y, z) === wt || get(x - 1, y, z) === wt || get(x, y, z + 1) === wt || get(x, y, z - 1) === wt) { setB(x, y, z, wt); for (const d of [0, 1, 3, 4, 5]) if (!get(x + DX[d], y + DY[d], z + DZ[d])) nx.push(x + DX[d], y + DY[d], z + DZ[d]); } }
   if (G.flow.length < 1500) G.flow.push(...nx);
 }
 // an empty frame of the End portal
@@ -859,26 +876,26 @@ function snap() { const p = G.player; p.ox = p.x; p.oy = p.y; p.oz = p.z; p.oani
 // quiet background sounds that fit the place: wind and birds by day, crickets at night, drips and rumbles underground
 let ambT = 4;
 function murmur(dt) {
-  ambT -= dt; if (ambT > 0) return; if (END3.inside(G.player)) { sfx('ambEnd'); ambT = 7 + Math.random() * 8; return; } const p = G.player, sky = getL(F(p.x), F(p.y + 1.6), F(p.z), 1), b = column(F(p.x), F(p.z)).b;
+  ambT -= dt; if (ambT > 0) return; if (END3.inside(G.player)) { sfx('ambEnd'); ambT = 7 + Math.random() * 8; return; } if (NETHER3.inside(G.player)) { sfx(Math.random() < .3 ? 'ambLava' : 'ambNether'); ambT = 5 + Math.random() * 7; return; } const p = G.player, sky = getL(F(p.x), F(p.y + 1.6), F(p.z), 1), b = column(F(p.x), F(p.z)).b;
   if (sky < 3 && p.y < 44) { sfx(Math.random() < .3 ? 'ambCave' : 'ambDrip'); ambT = 4 + Math.random() * 9; }
   else if (sky < 9) ambT = 3; else if (G.isNight) { sfx(b === 3 || b === 4 || Math.random() < .25 ? 'ambWind' : 'ambCricket'); ambT = 1.5 + Math.random() * 5; }
   else { sfx(b === 3 || b === 4 || b === 5 || b === 0 || Math.random() < .3 ? 'ambWind' : 'ambBird'); ambT = 4 + Math.random() * 8; }
 }
 function ambient(dt) {
   murmur(dt);
-  const p = G.player; for (let i = 0; i < 26; i++) { const x = F(p.x + (Math.random() - .5) * 24), y = F(p.y + (Math.random() - .5) * 14), z = F(p.z + (Math.random() - .5) * 24), id = get(x, y, z); if (id === T.TORCH) { let ox = .5, oz = .5, up = .66; if (!S3[get(x, y - 1, z)]) { up = .8; if (S3[get(x + 1, y, z)]) ox = .8; else if (S3[get(x - 1, y, z)]) ox = .2; else if (S3[get(x, y, z + 1)]) oz = .8; else oz = .2; } part3(x + ox, y + up, z + oz, (Math.random() - .5) * .1, .35 + Math.random() * .3, (Math.random() - .5) * .1, .5 + Math.random() * .4, .055, Math.random() < .6 ? '#ffb43a' : '#ff7a24', -.4, { glow: 1.6 }); if (Math.random() < .3) part3(x + ox, y + up + .1, z + oz, 0, .5, 0, 1.1, .06, '#5a5a62', -.3); } else if (id === T.PLEAVES && Math.random() < .5 && !get(x, y - 1, z)) part3(x + Math.random(), y - .05, z + Math.random(), .5 + Math.random() * .4, -.5, .2, 5, .07, Math.random() < .5 ? '#f6bdd2' : '#ffd9e6', .12, { sway: 1 }); else if (id === T.PORTAL) part3(x + Math.random(), y + .8, z + Math.random(), (Math.random() - .5) * .3, .5 + Math.random() * .6, (Math.random() - .5) * .3, 1.4, .07, Math.random() < .5 ? '#8ff0d6' : '#c9a2ff', -.2, { glow: 1.6 }); else if (id === T.FRAME_EYE && Math.random() < .3) part3(x + .3 + Math.random() * .4, y + .95, z + .3 + Math.random() * .4, 0, .35, 0, .9, .05, '#4fe0bb', -.2, { glow: 1.4 }); }
-  if (G.isNight && Math.random() < dt * 5) { const x = p.x + (Math.random() - .5) * 30, z = p.z + (Math.random() - .5) * 30, y = F(p.y) + 1 + Math.random() * 3; if (get(F(x), F(y), F(z)) === 0 && getL(F(x), F(y), F(z), 1) > 12) part3(x, y, z, (Math.random() - .5) * .5, .1, (Math.random() - .5) * .5, 4, .05, '#d8ff7a', 0, { glow: 2.4, sway: 1, blink: 1 }); }
+  const p = G.player; for (let i = 0; i < 26; i++) { const x = F(p.x + (Math.random() - .5) * 24), y = F(p.y + (Math.random() - .5) * 14), z = F(p.z + (Math.random() - .5) * 24), id = get(x, y, z); if (id === T.TORCH) { let ox = .5, oz = .5, up = .66; if (!S3[get(x, y - 1, z)]) { up = .8; if (S3[get(x + 1, y, z)]) ox = .8; else if (S3[get(x - 1, y, z)]) ox = .2; else if (S3[get(x, y, z + 1)]) oz = .8; else oz = .2; } part3(x + ox, y + up, z + oz, (Math.random() - .5) * .1, .35 + Math.random() * .3, (Math.random() - .5) * .1, .5 + Math.random() * .4, .055, Math.random() < .6 ? '#ffb43a' : '#ff7a24', -.4, { glow: 1.6 }); if (Math.random() < .3) part3(x + ox, y + up + .1, z + oz, 0, .5, 0, 1.1, .06, '#5a5a62', -.3); } else if (id === T.PLEAVES && Math.random() < .5 && !get(x, y - 1, z)) part3(x + Math.random(), y - .05, z + Math.random(), .5 + Math.random() * .4, -.5, .2, 5, .07, Math.random() < .5 ? '#f6bdd2' : '#ffd9e6', .12, { sway: 1 }); else if (id === T.PORTAL) part3(x + Math.random(), y + .8, z + Math.random(), (Math.random() - .5) * .3, .5 + Math.random() * .6, (Math.random() - .5) * .3, 1.4, .07, Math.random() < .5 ? '#8ff0d6' : '#c9a2ff', -.2, { glow: 1.6 }); else if (id === T.LAVA && Math.random() < .10 && !get(x, y + 1, z)) { part3(x + Math.random(), y + .95, z + Math.random(), (Math.random() - .5) * 1.4, 3.4 + Math.random() * 2.4, (Math.random() - .5) * 1.4, 1, .09, Math.random() < .5 ? '#ffb43a' : '#ff6a1f', 11, { glow: 2 }); if (Math.random() < .04) sfxAt(nearMe(x, y, z), 'lavapop'); } else if (id === T.FIRE) { part3(x + Math.random(), y + .8, z + Math.random(), 0, .8, 0, 1, .09, '#4a4a50', -.4); if (Math.random() < .05) sfxAt(nearMe(x, y, z), 'crackle'); } else if (id === T.NPORTAL) part3(x + Math.random(), y + Math.random(), z + Math.random(), (Math.random() - .5) * .9, (Math.random() - .5) * .5, (Math.random() - .5) * .9, 1.1, .09, Math.random() < .5 ? '#c77dff' : '#8a3fe0', 0, { glow: 1.5 }); else if (id === T.FRAME_EYE && Math.random() < .3) part3(x + .3 + Math.random() * .4, y + .95, z + .3 + Math.random() * .4, 0, .35, 0, .9, .05, '#4fe0bb', -.2, { glow: 1.4 }); }
+  if (NETHER3.inside(p)) { const m = NETHER3.land(F(p.x), F(p.z), W.seed), c = [['#ff9a3c', '#6b2a1a'], ['#ff5a4a', '#a3202b'], ['#4fe0c8', '#1d9a8c'], ['#8fd6e8', '#5a6f78'], ['#c9c4cc', '#6f6a72']][m]; for (let i = 0; i < 2; i++) if (Math.random() < dt * 22) { const x = p.x + (Math.random() - .5) * 26, y = p.y + (Math.random() - .2) * 12, z = p.z + (Math.random() - .5) * 26; if (!get(F(x), F(y), F(z))) part3(x, y, z, (Math.random() - .5) * .5, (Math.random() - .6) * .4, (Math.random() - .5) * .5, 4, .06, c[i], 0, { glow: i ? 0 : 1.4, sway: 1 }); } } else if (G.isNight && Math.random() < dt * 5) { const x = p.x + (Math.random() - .5) * 30, z = p.z + (Math.random() - .5) * 30, y = F(p.y) + 1 + Math.random() * 3; if (get(F(x), F(y), F(z)) === 0 && getL(F(x), F(y), F(z), 1) > 12) part3(x, y, z, (Math.random() - .5) * .5, .1, (Math.random() - .5) * .5, 4, .05, '#d8ff7a', 0, { glow: 2.4, sway: 1, blink: 1 }); }
 }
 // a new morning in a shared world
 function morning() { const p = G.player; if (p.alive) p.hp = Math.min(20, p.hp + 6); G.mobs = G.mobs.filter(m => !m.d.hostile || m.d.own); GOALS3.on('day', G.dayCount); GOALS3.on('sleep'); toast(`Good morning! Day ${G.dayCount}`, '#ffe9a8', 4); }
 function sleep3() {
-  const p = G.player; if (END3.inside(p)) { toast('You cannot rest in the End', '#fca5a5', 3); return; } W.spawn = { x: p.x, y: p.y + .05, z: p.z }; if (!G.isNight && G.time < .52) { toast('You will come back here if you die. Sleep when it gets dark.', '#a5f3fc', 4); return; }
+  const p = G.player; if (END3.inside(p) || NETHER3.inside(p)) { toast(`You cannot rest in ${END3.inside(p) ? 'the End' : 'the Nether'}`, '#fca5a5', 3); return; } W.spawn = { x: p.x, y: p.y + .05, z: p.z }; if (!G.isNight && G.time < .52) { toast('You will come back here if you die. Sleep when it gets dark.', '#a5f3fc', 4); return; }
   if (G.mobs.some(m => m.d.hostile && !m.dying && Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z) < 9)) { toast('You cannot rest with monsters nearby', '#fca5a5', 3); return; }
   if (G.sleeping) return; if (SHARE.role) { SHARE.bed(); return; } G.sleeping = 1; const f = $('fade'); f.textContent = ''; f.style.transition = 'opacity .9s'; f.style.opacity = 1; const g = G; setTimeout(() => { f.style.opacity = 0; if (G !== g) return; G.sleeping = 0; if (G.time > .3) G.dayCount++; G.time = .012; p.hp = Math.min(20, p.hp + 6); G.mobs = G.mobs.filter(m => !m.d.hostile || m.d.own); GOALS3.on('day', G.dayCount); GOALS3.on('sleep'); toast(`Good morning! Day ${G.dayCount}`, '#ffe9a8', 4); }, 1500);
 }
 function update3(dt) {
   if ((STATE === 'paused' && !SHARE.role) || STATE === 'loading') return; const guest = SHARE.role === 'guest'; snap(); G.run += dt;
-  END3.tick(dt); RD = clamp(OPT.rd | 0 || 7, END3.inside(G.player) ? 7 : 3, 12);
+  END3.tick(dt); NETHER3.tick(dt); RD = clamp(OPT.rd | 0 || 7, END3.inside(G.player) ? 7 : 3, 12);
   G.time += dt / DAY3; if (G.time >= 1) { G.time -= 1; G.dayCount++; toast(`Day ${G.dayCount}`, '#ffe9a8'); GOALS3.on('day', G.dayCount); }
   G.daylight = dayCurve3(G.time); const night = G.daylight < .45; if (night && !G.isNight && G.lastNightToast !== G.dayCount) { G.lastNightToast = G.dayCount; if (!G.creative) { toast('Night is falling... stay near the light!', '#a5b4fc', 4.5); sfx('night'); VOICE3.say('night'); } } G.isNight = night;
   for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0); G.shake = Math.max(0, G.shake - dt); G.hurtFlash = Math.max(0, G.hurtFlash - dt);
@@ -903,10 +920,10 @@ const dynE = makeVAO('en'), dynC = makeVAO('ch');
 function evx(x, y, z, u, v, r, g, b, a) { if (ev >= EN) return; const i = ev * 7, j = ev * 28 + 20; ef[i] = x; ef[i + 1] = y; ef[i + 2] = z; ef[i + 3] = u; ef[i + 4] = v; eu[j] = r; eu[j + 1] = g; eu[j + 2] = b; eu[j + 3] = a; eu[j + 4] = ES; eu[j + 5] = EB; eu[j + 6] = EK; eu[j + 7] = EG; ev++; }
 // light where something stands, eased so it never flickers between blocks
 function litAt(e, x, y, z) { const X = F(x), Y = F(y), Z = F(z), s = getL(X, Y, Z, 1) * 17, b = getL(X, Y, Z, 0) * 17; if (!e) { ES = s; EB = b; return; } const k = Math.min(1, DT * 9); e.ls = e.ls === undefined ? s : e.ls + (s - e.ls) * k; e.lb = e.lb === undefined ? b : e.lb + (b - e.lb) * k; ES = e.ls; EB = e.lb; }
-const WU = 248 / ISH, WVV = 248 / ISH;
+const WU = 248 / ISH, WVV = 248 / ISV;
 function cube(M, x0, y0, z0, x1, y1, z1, col, al = 255, glow) {
   let [r, g, b] = colArr(col); if (ER) { r = lerp(r, 255, ER); g = lerp(g, 60, ER); b = lerp(b, 50, ER); } const plain = glow || al < 255, k0 = EK, g0 = EG; if (glow) { EK = 255; EG = Math.min(255, (glow === true ? 2.4 : glow) / 8 * 255); }
-  const du = Math.min(15.9, Math.max(1, Math.max(x1 - x0, z1 - z0) * 16)) / ISH, dv = Math.min(15.9, Math.max(1, Math.max(y1 - y0, (z1 - z0) * .7) * 16)) / ISH;
+  const du = Math.min(15.9, Math.max(1, Math.max(x1 - x0, z1 - z0) * 16)) / ISH, dv = Math.min(15.9, Math.max(1, Math.max(y1 - y0, (z1 - z0) * .7) * 16)) / ISV;
   for (let f = 0; f < 6; f++) { const C = FC[f]; for (let v = 0; v < 4; v++) { const a = v === 1 || v === 2 ? 1 : 0, w = v > 1 ? 1 : 0, X = C.o[0] + C.U[0] * a + C.V[0] * w ? x1 : x0, Y = C.o[1] + C.U[1] * a + C.V[1] * w ? y1 : y0, Z = C.o[2] + C.U[2] * a + C.V[2] * w ? z1 : z0; evx(M[0] * X + M[1] * Y + M[2] * Z + M[3], M[4] * X + M[5] * Y + M[6] * Z + M[7], M[8] * X + M[9] * Y + M[10] * Z + M[11], plain ? WU : 224.05 / ISH + a * du, plain ? WVV : 240.05 / ISH + (1 - w) * dv, r, g, b, al); } }
   EK = k0; EG = g0;
 }
@@ -919,7 +936,7 @@ function edgesOf(id) {
 }
 function icon(M, id, s) { // item picture with real thickness
   const ox = (id & 15) * 16, oy = (id >> 4) * 16, t = s / 32, g = id === T.TORCH || id === I.EYE, k0 = EK, g0 = EG; if (g) { EK = 255; EG = id === T.TORCH ? 40 : 46; }
-  const q = (px, py, z, u, v, k) => { const X = (px / 16 - .5) * s, Y = (.5 - py / 16) * s, c = 255 * k; evx(M[0] * X + M[1] * Y + M[2] * z + M[3], M[4] * X + M[5] * Y + M[6] * z + M[7], M[8] * X + M[9] * Y + M[10] * z + M[11], (ox + u) / ISH, (oy + v) / ISH, c, c, c, 255); };
+  const q = (px, py, z, u, v, k) => { const X = (px / 16 - .5) * s, Y = (.5 - py / 16) * s, c = 255 * k; evx(M[0] * X + M[1] * Y + M[2] * z + M[3], M[4] * X + M[5] * Y + M[6] * z + M[7], M[8] * X + M[9] * Y + M[10] * z + M[11], (ox + u) / ISH, (oy + v) / ISV, c, c, c, 255); };
   for (const z of [t, -t]) for (const [a, b] of [[0, 16], [16, 16], [16, 0], [0, 0]]) q(a, b, z, a ? 15.99 : .01, b ? 15.99 : .01, 1);
   for (const [a, b, e, m, hor] of edgesOf(id)) for (const [w, z] of [[a, -t], [b, -t], [b, t], [a, t]]) { const uu = clamp(w, a + .01, b - .01); hor ? q(w, e, z, uu, m, .86) : q(e, w, z, m, uu, .92); } EK = k0; EG = g0;
 }
@@ -967,7 +984,7 @@ let mySkin = null;
 function makeSkin(canvas, slim) { const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return { tex, slim: !!slim }; }
 const freeSkin = k => { if (k) gl.deleteTexture(k.tex); };
 const skinOf = p => p === G.player ? mySkin : p.skin;
-const WHITE = [255, 255, 255], ARM_T = [[176, 112, 70], [255, 255, 255], [92, 246, 228]];   // leather, iron, diamond
+const WHITE = [255, 255, 255], ARM_T = [[176, 112, 70], [255, 255, 255], [92, 246, 228], null, [92, 80, 88]];   // leather, iron, diamond, (elytra), netherite
 // one textured box; sizes in model units, g grows it on every side
 function sbox(M, part, x0, y0, z0, x1, y1, z1, g = 0, tint = WHITE, k = PK) {
   x0 = (x0 - g) * k; y0 = (y0 - g) * k; z0 = (z0 - g) * k; x1 = (x1 + g) * k; y1 = (y1 + g) * k; z1 = (z1 + g) * k; const R = SK[part], cr = lerp(tint[0], 255, ER), cg = lerp(tint[1], 60, ER), cbl = lerp(tint[2], 50, ER);
@@ -1070,9 +1087,9 @@ function drawAll(dt) {
   const R2 = [R[0] * cr + U[0] * sr, U[1] * sr, R[2] * cr + U[2] * sr], U2 = [U[0] * cr - R[0] * sr, U[1] * cr, U[2] * cr - R[2] * sr]; camR = R2; camU = U2;
   const view = new Float32Array([R2[0], U2[0], -d[0], 0, R2[1], U2[1], -d[1], 0, R2[2], U2[2], -d[2], 0, 0, 0, 0, 1]), VP = mul(persp(fov, asp, near, far), view), tn2 = Math.tan(fov / 2); viewNow = { VP, x: camX, y: camY, z: camZ, R: R2, U: U2, d, t: tn2, a: asp };
   // light of the moment
-  const inEnd = END3.inside(p), S = inEnd ? ENDSKY : skyNow(G.time), wet = get(F(camX), F(camY), F(camZ)) === T.WATER && camY < SEA + .92, open = getL(F(camX), F(camY), F(camZ), 1) / 15; eyeL = lerp(eyeL, open, Math.min(1, dt * 1.6));
+  const inEnd = END3.inside(p), neth = !look3 && NETHER3.inside(p), S = inEnd ? ENDSKY : neth ? NETHER3.light(p, dt) : skyNow(G.time), camIn = get(F(camX), F(camY), F(camZ)), melt = camIn === T.LAVA, wet = (camIn === T.WATER && camY < SEA + .92) || melt, open = getL(F(camX), F(camY), F(camZ), 1) / 15; eyeL = lerp(eyeL, open, Math.min(1, dt * 1.6));
   const it = p.held ? p.held.id : 0, hl = !p.alive || look3 ? null : it === T.TORCH ? [1, .57, .25] : it === T.LAMP ? [1.1, .82, .5] : it === I.EYE ? [.10, .34, .28] : null; heldL = heldL.map((v, i) => lerp(v, hl ? hl[i] : 0, Math.min(1, dt * 8)));
-  const E = E0 = Object.assign({ vp: VP, cam: [camX, camY, camZ], time: T3 % 3600, held: heldL, fog: wet ? [0, 1, .085, 1] : [RD * 16 * (inEnd ? .7 : .58), RD * 16 * .96, inEnd ? .0012 : .0021 + S.dusk * .0012 + S.night * .0010, 0], fogC: [.008 + S.day * .012, .035 + S.day * .115, .075 + S.day * .19], expo: inEnd ? 1.18 : lerp(1.12, .92, ease(eyeL)) * (1 + S.night * .45), deep: inEnd ? 0 : 1 - ease(eyeL * 3.2), end: inEnd ? 1 : 0, out: Q ? 0 : 1, shOn: 0, res: [w, h], nf: [near, far], tan: [tn2 * asp, tn2], shM: E0 && E0.shM, shP: E0 && E0.shP }, S);
+  const E = E0 = Object.assign({ vp: VP, cam: [camX, camY, camZ], time: T3 % 3600, held: heldL, fog: melt ? [0, 1, .9, 1] : wet ? [0, 1, .085, 1] : neth ? [Math.min(RD * 16 * .5, 58), Math.min(RD * 16 * .96, 108), .0058, 0] : [RD * 16 * (inEnd ? .7 : .58), RD * 16 * .96, inEnd ? .0012 : .0021 + S.dusk * .0012 + S.night * .0010, 0], fogC: melt ? [.75, .20, .02] : [.008 + S.day * .012, .035 + S.day * .115, .075 + S.day * .19], expo: inEnd ? 1.18 : neth ? 1.12 : lerp(1.12, .92, ease(eyeL)) * (1 + S.night * .45), deep: inEnd || neth ? 0 : 1 - ease(eyeL * 3.2), end: inEnd ? 1 : neth ? 2 : 0, out: Q ? 0 : 1, shOn: 0, res: [w, h], nf: [near, far], tan: [tn2 * asp, tn2], shM: E0 && E0.shM, shP: E0 && E0.shP }, S);
   bindT(1, texI); bindT(2, texS); bindT(8, texM); bindT(0, texA, gl.TEXTURE_2D_ARRAY); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
   if (Q) { if (!needTargets(w, h)) { setTier(0); return; } if (S.litC[0] + S.litC[2] > .001) { sunView(S.lit, look3); E.shOn = 1; } bindT(3, RT.shadow.d); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, Q ? RT.main.f : null); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1124,7 +1141,7 @@ function creatures(p, dt, title) {
   for (const m of G.mobs) { litAt(m, m.x, m.y + .6, m.z); ER = m.hurtT > 0 ? .5 : 0; let M = mMul(camRel(m.x, m.y, m.z), mY(m.yaw)); if (m.dying && !m.d.boss) { const k = clamp(m.dying / .45, 0, 1); M = mMul(M, mMul(mT(0, m.r * .35 * k, 0), mZ(ease(k) * Math.PI / 2))); } MOBS3D.draw[m.type](MA, M, m, Math.sin(m.anim) * .8 * m.gait); } ER = 0; for (const b of G.boats) { litAt(b, b.x, b.y + .4, b.z); MOBS3D.draw.boat(MA, mMul(camRel(b.x, b.y, b.z), mMul(mY(b.yaw), mZ(Math.sin(T3 * 1.4 + b.x) * .02 + Math.sin(b.rock * 30) * b.rock * .25))), b, 0); } flushE(8);
   if (main && third && p.alive) shadow(p.x, p.y, p.z, .4); if (main) for (const q of PLAYERS3.list) if (q.seen && q.alive) shadow(q.x, q.y, q.z, .4);
   for (const q of G.drops) { const pop = ease((q.age || 0) / .18), M = mMul(camRel(q.x, q.y + .17 + Math.sin((q.a || 0) * 1.6) * .05, q.z), mMul(mY(q.a), mS(pop))), id = q.slot.id; litAt(null, q.x, q.y + .1, q.z); if (main) shadow(q.x, q.y, q.z, .16); if (isCube(id)) { const s = .13, k = KIND[id] === 3 ? 3 : 0, h = id === T.BEDROLL ? -.04 : s; for (let i = 0; i < (q.slot.n > 1 ? 2 : 1); i++) box(wDy, -s + i * .07, -s + i * .09, -s + i * .06, s + i * .07, h + i * .09, s + i * .06, FACE[id], ES, k ? 255 : EB, { M, kind: k }); } else icon(M, id, .46); }
-  for (const a of G.proj) { litAt(null, a.x, a.y, a.z); if (a.fire) { const M = mMul(camRel(a.x, a.y, a.z), mMul(mY(T3 * 5), mX(T3 * 4))); cube(M, -.24, -.24, -.24, .24, .24, .24, '#e9b8ff', 255, 5); cube(mMul(M, mY(.8)), -.32, -.15, -.32, .32, .15, .32, '#a45cff', 255, 3); continue; } if (!a.stuck) { a.ry = Math.atan2(-a.vx, -a.vz); a.rx = Math.atan2(a.vy, Math.hypot(a.vx, a.vz)); } const M = mMul(camRel(a.x, a.y, a.z), mMul(mY(a.ry || 0), mX(a.rx || 0))); cube(M, -.025, -.025, -.1, .025, .025, .5, a.mob ? '#e9e3b4' : '#8a5a2e'); cube(M, -.05, -.05, -.2, .05, .05, -.08, a.mob ? '#7fbf6a' : '#c3c8d0'); if (!a.mob) cube(M, -.06, -.01, .36, .06, .01, .52, '#ffffff'); }
+  for (const a of G.proj) { litAt(null, a.x, a.y, a.z); if (a.fire) { const M = mMul(camRel(a.x, a.y, a.z), mMul(mY(T3 * 5), mX(T3 * 4))); const h = a.fire > 1, s = h ? .55 : 1; cube(M, -.24 * s, -.24 * s, -.24 * s, .24 * s, .24 * s, .24 * s, h ? '#ffe08a' : '#e9b8ff', 255, h ? 4 : 5); cube(mMul(M, mY(.8)), -.32 * s, -.15 * s, -.32 * s, .32 * s, .15 * s, .32 * s, h ? '#ff7a24' : '#a45cff', 255, 3); continue; } if (!a.stuck) { a.ry = Math.atan2(-a.vx, -a.vz); a.rx = Math.atan2(a.vy, Math.hypot(a.vx, a.vz)); } const M = mMul(camRel(a.x, a.y, a.z), mMul(mY(a.ry || 0), mX(a.rx || 0))); cube(M, -.025, -.025, -.1, .025, .025, .5, a.mob ? '#e9e3b4' : '#8a5a2e'); cube(M, -.05, -.05, -.2, .05, .05, -.08, a.mob ? '#7fbf6a' : '#c3c8d0'); if (!a.mob) cube(M, -.06, -.01, .36, .06, .01, .52, '#ffffff'); }
   lid3(dt); if (main) bits();
   flushC(wDy); if (main) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } flushE(); if (!title) { if (third || (inShadow && p.alive)) playerInWorld(p); for (const q of PLAYERS3.list) if (q.seen) playerInWorld(q); } if (main) gl.disable(gl.BLEND);
 }
@@ -1221,7 +1238,7 @@ function hand3d(p, dt, asp, E, R, U, d) {
 // ---------------------------------------------------------------------
 //  Finding your way
 // ---------------------------------------------------------------------
-const placeName = () => { if (END3.inside(G.player)) return 'The End'; const c = chunkAt(F(G.player.x), F(G.player.z)); return c ? KIND3[c.bio[(F(G.player.z) & 15) * 16 + (F(G.player.x) & 15)]] : ''; };
+const placeName = () => { if (END3.inside(G.player)) return 'The End'; if (NETHER3.inside(G.player)) return NETHER3.place(G.player); const c = chunkAt(F(G.player.x), F(G.player.z)); return c ? KIND3[c.bio[(F(G.player.z) & 15) * 16 + (F(G.player.x) & 15)]] : ''; };
 // nearest ruin tower whose chest still holds an Ender Eye
 function nextTower() { const p = G.player; let best = null, bd = 1e9; for (const t of towersNear(p.x, p.z, W.gen > 1 ? 3 : 2)) { if (W.chests.has(t.key) && !(W.chests.get(t.key) || []).some(s => s && s.id === I.EYE)) continue; const d = Math.hypot(t.x - p.x, t.z - p.z); if (d < bd) { bd = d; best = t; } } return best; }
 // where a point in the world lands on the screen: [x, y] from 0 to 1, or null when it is behind you
@@ -1255,7 +1272,7 @@ function stop() { if (W) { for (const c of W.chunks.values()) freeChunk(c); W = 
 function newWorld(seed, data, gen = 3) {
   stop(); spot = null; W = { folk: (data && data.folk) || new Map(), seed, gen, structs: new Map(), seen: new Set(data && data.seen), guests: [], chunks: new Map(), edits: data ? data.edits : new Map(), chests: data ? data.chests : new Map(), furn: (data && data.furn) || new Map(), crops: (data && data.crops) || new Map(), towers: new Map(), hub: { x: 0, y: 0, z: 0 }, spawn: null, villages: [], kind: '3d', biome: [], w: 1 }; STRUCT3.bind(W, column);
   let bx = 8, bz = 8; for (let i = 0; i < 4000; i++) { const a = i * 2.4, r = Math.sqrt(i) * 9, x = Math.round(8 + Math.cos(a) * r), z = Math.round(8 + Math.sin(a) * r), c = column(x, z), h = c.h, b = c.b; if (h > SEA + 2 && h < 48 && (b === B_PLAINS || b === B_FOREST || b === B_BLOSSOM) && Math.abs(column(x + 8, z).h - h) < 3 && Math.abs(column(x - 5, z + 5).h - h) < 4) { bx = x; bz = z; break; } }
-  W.hub = { x: bx, z: bz, y: column(bx, bz).h }; const sz = bz + 9; W.home = W.spawn = { x: bx + .5, y: column(bx, sz).h + 1.05, z: sz + .5 }; if (data && data.spawn) W.spawn = data.spawn; W.portal = STRUCT3.strong();
+  W.hub = { x: bx, z: bz, y: column(bx, bz).h }; const sz = bz + 9; W.home = W.spawn = { x: bx + .5, y: column(bx, sz).h + 1.05, z: sz + .5 }; if (data && data.spawn) W.spawn = data.spawn; W.portal = STRUCT3.strong(); W.gates = (data && data.gates) || [];
   G = { is3D: true, creative: false, seed, world: W, dim: 'd3', mobs: [], drops: [], proj: [], parts: [], boats: [], clouds: [], toasts: [], flow: [], flowT: 0, crystals: null, dragon: null, time: .09, dayCount: 1, daylight: 1, isNight: false, run: 0, toEnd: null, bossRun: 0, bossDone: null, shake: 0, spawnT: .5, stats: { kills: 0, mined: 0, crafted: 0, placed: 0 }, tut: {}, eyesPlaced: 0, eyes: 0, end: END3.start(), breath: [], party: 0, lastNightToast: -1, hurtFlash: 0, goals: {} };
   G.player = new P3(W.spawn.x, W.spawn.y, W.spawn.z); cv.style.display = 'block'; viewNow = null; eyeL = 1; HS.id = HS.next = 0; HS.eq = 0; HS.t = 1; HS.n = 0;
 }
@@ -1281,7 +1298,7 @@ function titleTick(dt) { const p = G.player; snap(); p.yaw += dt * .028; G.time 
 function save() {
   const p = G.player, o = {}; for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'hp', 'food', 'inv', 'arm', 'sel', 'fly', 'air']) o[k] = p[k];
   if (!p.alive) Object.assign(o, W.spawn, { hp: 20, food: 20, air: 10, fly: false });
-  return { folk: W.folk, edits: W.edits, chests: W.chests, furn: W.furn, crops: W.crops, boats: G.boats.map(b => [b.x, b.y, b.z, b.yaw]), spawn: W.spawn, seen: [...W.seen], goals: G.goals, time: G.time, dayCount: G.dayCount, run: G.run, stats: G.stats, tut: G.tut, eyes: G.eyes, end: Object.assign({}, G.end, END3.boss() && !G.end.dead ? { hp: Math.max(1, Math.ceil(END3.boss().hp)) } : {}), player: o, loose: p.alive ? GUI3.loose() : [], mobs: G.mobs.filter(m => !m.d.hostile && !m.d.own && !m.dead && !m.dying).map(m => [m.type, m.x, m.y, m.z, m.hp, m.hx, m.hz]), drops: G.drops.filter(d => !d.dead).map(d => [d.x, d.y, d.z, d.slot]) };
+  return { folk: W.folk, edits: W.edits, chests: W.chests, furn: W.furn, crops: W.crops, boats: G.boats.map(b => [b.x, b.y, b.z, b.yaw]), spawn: W.spawn, gates: W.gates, seen: [...W.seen], goals: G.goals, time: G.time, dayCount: G.dayCount, run: G.run, stats: G.stats, tut: G.tut, eyes: G.eyes, end: Object.assign({}, G.end, END3.boss() && !G.end.dead ? { hp: Math.max(1, Math.ceil(END3.boss().hp)) } : {}), player: o, loose: p.alive ? GUI3.loose() : [], mobs: G.mobs.filter(m => !m.d.hostile && !m.d.own && !m.dead && !m.dying).map(m => [m.type, m.x, m.y, m.z, m.hp, m.hx, m.hz]), drops: G.drops.filter(d => !d.dead).map(d => [d.x, d.y, d.z, d.slot]) };
 }
 function key(code) {
   const p = G.player;
@@ -1297,20 +1314,21 @@ function pickBlock() {
 function tp(x, y, z) { const p = G.player; Object.assign(p, { x, y: clamp(y, 1, H + 20), z, vx: 0, vy: 0, vz: 0, noFall: true, peak: y, eyeS: undefined, glide: false, rocket: 0 }); prime(1); let k = 0; while (hits(p.x, p.y, p.z, p.r, p.h) && k++ < H) p.y = F(p.y) + 1; }
 function summon(t, n) { const p = G.player, d = dirOf(p.yaw, 0); for (let i = 0; i < n; i++) { const x = p.x + d[0] * 4 + (Math.random() - .5) * 2, z = p.z + d[2] * 4 + (Math.random() - .5) * 2; let y = p.y, k = 0; while (hits(x, y, z, M3[t].r, M3[t].h) && k++ < 30) y = F(y) + 1; G.mobs.push(mob(t, x, y, z)); } }
 // places /locate can find
-const PLACES = ['tower', 'portal', 'city', 'ship', 'village', 'temple', 'igloo', 'cabin', 'circle', 'camp', 'mine', 'dungeon'];
+const PLACES = ['tower', 'portal', 'city', 'ship', 'village', 'temple', 'igloo', 'cabin', 'circle', 'camp', 'mine', 'dungeon', 'ruinedportal', ...Object.keys(NETHER3.KIND)];
 function locate(w) {
-  const p = G.player, D = (x, z) => Math.round(Math.hypot(x - p.x, z - p.z)); if (w === 'city' || w === 'ship') return END3.nearCity(p, w === 'ship'); if (w === 'portal') { const q = W.portal; return { n: 'End portal', x: F(q.from.x), y: F(q.from.y), z: F(q.from.z), yaw: q.from.yaw, d: D(q.cx, q.cz) }; } let best = null; const see = (n, x, y, z) => { const d = D(x, z); if (!best || d < best.d) best = { n, x, y, z, d }; };
+  const p = G.player, D = (x, z) => Math.round(Math.hypot(x - p.x, z - p.z)); if (NETHER3.KIND[w]) return NETHER3.nearest(w, p, W.seed); if (w === 'city' || w === 'ship') return END3.nearCity(p, w === 'ship'); if (w === 'portal') { const q = W.portal; return { n: 'End portal', x: F(q.from.x), y: F(q.from.y), z: F(q.from.z), yaw: q.from.yaw, d: D(q.cx, q.cz) }; } let best = null; const see = (n, x, y, z) => { const d = D(x, z); if (!best || d < best.d) best = { n, x, y, z, d }; };
   if (W.gen > 1 && STRUCT3.KINDS[w]) { for (const r of [500, 1500]) { if (!best) for (const q of STRUCT3.near(w, p.x, p.z, r)) see(STRUCT3.NAMES[w], q.x, w === 'dungeon' ? STRUCT3.roomY(q) : w === 'temple' ? q.y + 1 : w === 'tower' ? q.y + STRUCT3.towerTop : q.y + 1, w === 'mine' || w === 'tower' ? q.z : w === 'temple' || w === 'dungeon' ? q.z + 1 : q.z + 4); } } else if (w === 'tower') for (const t of towersNear(p.x, p.z, 3)) see('Ruin tower', t.x, t.y + 10, t.z + 1); return best;
 }
 const command = { set(x, y, z, id) { if (!chunkAt(x, z) || y < 1 || y >= H) return false; if (get(x, y, z)) clearB(x, y, z, false); if (id) setB(x, y, z, id); if (isDoor(id) && !get(x, y + 1, z)) setB(x, y + 1, z, id); if (isFurn(id)) W.furn.set(pk(x, y, z), BLOCKS3.newFurnace()); if (id === T.CHEST) W.chests.set(pk(x, y, z), new Array(27).fill(null)); if (!id) settle(x, y, z); return true; }, kill() { G.player.invul = 0; die3('your own command'); } };
 // phones take the graphics chip away when they need it, for example after switching apps
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); graphicsLost(); });
+NETHER3.bind({ get, setB, ensure, solid, mob, crew, nearest, sees, arrow, hurtAny, hurtMob, nearMe, puff, part3, boomFx, move3, hits, inBlock, dirOf, noise3, hash3, explode: explode3, lit: (x, z) => { const c = chunkAt(F(x), F(z)); return !!(c && c.lit); } });
 END3.bind({ get, setB, ensure, mob, crew, arrow, hurtAny, hurt3, nearMe, puff, part3, boomFx });
 return {
   chestReady, get openChest() { return (invOpen && chestKey) || (opening && opening.k) || ''; },
   makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; },
   net: { get, setB, ensure, chunkAt, mob, drop, hurtMob, hitBoat, newBoat, critFx, breakFor, clearB, settle, crumbs, matOf, puff, boomFx, morning, nearMe, isChest, isFurn, isDoor, ck, M3, BASE, get W() { return W; } },
-  tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3).filter(k => !M3[k].own), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,
+  tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3).filter(k => !M3[k].own && k !== 'fball'), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,
   shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, hurt: hurt3, looted: (x, z) => towersNear(x, z, 3).filter(t => W.chests.has(t.key) && !(W.chests.get(t.key) || []).some(s => s && s.id === I.EYE)).map(t => t.key), get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
   get rd() { return RD; }, set rd(v) { RD = OPT.rd = clamp(v, 3, 12); saveOpt(); }, get chunks() { return W ? W.chunks.size : 0; },
   dbg: { bench() { const t = performance.now(); for (let i = 0; i < 6; i++) genChunk(400 + i, 9); const g = (performance.now() - t) / 6, u = performance.now(); let k = 0; for (const c of W.chunks.values()) if (ready(c) && k < 10) { meshChunk(c); k++; } return [+g.toFixed(1), +((performance.now() - u) / k).toFixed(1)]; }, get W() { return W; }, get, setB, getL, ray, chunkAt, column, towersNear, genChunk, hits, mob, M3, set tier(q) { OPT.gfx = ['fast', 'fancy', 'shaders'][q]; applyGfx(); }, HS, set third(v) { third = v; } }

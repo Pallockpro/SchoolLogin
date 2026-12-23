@@ -51,11 +51,14 @@ In the inventory you can drag items, or tap one and then a slot. Hold a stack to
 ## What is in a 3D world
 
 - **Goals:** the next step is always in the top left corner. If you know how to play, skip the tutorial: on the first card, in the Goals screen, or for good in Options. Three chapters lead to the Ender Dragon, and there are extras to find.
-- **Crafting:** lay out shapes in the 2×2 grid of your inventory or on a crafting table (3×3), or pick from the recipe book. There are 87 recipes, with stairs, slabs, doors, fences, boats, armor and tools.
+- **Crafting:** lay out shapes in the 2×2 grid of your inventory or on a crafting table (3×3), or pick from the recipe book. There are 117 recipes, with stairs, slabs, doors, fences, boats, armor and tools.
 - **Furnaces:** put raw food, ore, sand, clay or logs on top and fuel below.
 - **Farming:** till grass with a hoe near water, plant seeds and wait.
 - **The End:** three ruin towers each hide an Ender Eye. The End portal lies under an old ruin, at a different place in every world. Put the eyes into its three empty frames and jump in. Crystals on the towers heal the Ender Dragon, so shoot them first. When it is beaten, the portal in the middle lights up: jump in for the end credits and the way home.
 - **Beyond the dragon:** a small portal at the edge of its island then leads to floating islands without end, with starvines and rare End cities. Some cities have a ship with **elytra** in the cabin. Wear them, jump off something high and press jump again to glide; rockets push you forward. `/tp city` and `/tp ship` take you there.
+- **The Nether:** build a frame of obsidian, 4 wide and 5 high, and right click it with a **fire striker** (iron and flint). Or look for a broken portal in the normal world (`/tp ruinedportal`): the missing pieces and a striker are in its chest. One block in the Nether is eight at home. There are five lands (wastes, crimson forest, warped forest, soul sand valley, basalt deltas) over a sea of lava, and five kinds of buildings: fortresses, bastions, ash towers, piglin camps and broken portals.
+- **Who lives there:** Zombie Piglins leave you alone until you hit one, then all of them come. Blazes guard the fortresses and shoot fire, together with Ashen Guards. Ghasts spit fireballs: hit one and it flies back. Magma Cubes split into small ones.
+- **Netherite:** mine ancient debris deep down with a diamond pickaxe and melt it into scrap. Four scrap and four gold make an ingot, and an ingot together with diamond gear makes the best tools and armor. Netherite does not burn in lava.
 - **Places:** villages, ruin towers, desert temples, igloos, cabins, stone circles, camps, old mines and dungeons. They are rare and depend on the biome. `/locate` finds the nearest one.
 - **Fighting:** hit somebody while you are falling for a critical hit, half as strong again. That works on animals, monsters, villagers and other players. A fully drawn bow does it too.
 - **Creatures:** monsters come out in the dark, at least 24 blocks away and never where you are looking. Walls stop their attacks and explosions.
@@ -75,7 +78,8 @@ Tab completes names, and the up arrow brings back earlier commands.
 | `/tp` | `/tp ~ ~10 ~` |
 | `/spawn` | `/spawn` |
 | `/locate` | `/locate village` |
-| `/village`, `/portal` | Teleport to the nearest village, or to the End portal |
+| `/village`, `/portal`, `/nether` | Teleport to the nearest village, to the End portal, or to the Nether (with a portal back) |
+| `/tp fortress` | Also `bastion`, `ashtower`, `piglincamp`, `ruinedgate`, `city`, `ship` and all other places |
 | `/kill dragon` | Beat the dragon at once |
 | `/summon` | `/summon boomcap 2` |
 | `/setblock` | `/setblock ~ ~3 ~ glow_lamp` |
@@ -144,6 +148,7 @@ python server.py
 | `js/gui3d.js`, `js/keys3d.js` | 3D screens and key binds |
 | `js/touch.js`, `js/touchinv.js` | Touch controls, and fingers in the inventory |
 | `js/players3d.js` | How players move, and the other people in the world |
+| `js/nether3d.js` | The Nether: caverns, portals, buildings, Blazes, Ghasts and Magma Cubes |
 | `js/end3d.js`, `js/credits3d.js` | The End: island, dragon, portals; the end credits |
 | `js/cloud.js` | Worlds saved to your account |
 | `js/share3d.js` | Keeps a shared world the same for everybody |
