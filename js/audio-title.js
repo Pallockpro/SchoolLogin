@@ -191,7 +191,7 @@ function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 
 //  Title scene
 // ---------------------------------------------------------------------
 let TITLE = null;
-const SPLASHES = ['Now in 2D and 3D!', 'Punch trees!', 'Mind the Boomcaps!', '100% blocky!', 'Shoot the crystals!', 'Different every time!', 'Torches = safety!', 'Day and night!', 'Clean pixels!', 'Now with sunbeams!', 'Zenith says hi!', 'Knock before entering!', 'Beat the dragon!'];
+const SPLASHES = ['Now in 2D and 3D!', 'Punch trees!', 'Mind the Boomcaps!', '100% blocky!', 'Shoot the crystals!', 'Different every time!', 'Torches = safety!', 'Day and night!', 'Clean pixels!', 'Now with sunbeams!', 'Zenith says hi!', 'Knock before entering!', 'Beat the dragon!', 'Mind the lava!', 'Hit it back!', 'Into the Nether!', 'Take wing!', 'Never dig straight down!'];
 function makeTitle() {
   const w = genOverworld((Math.random() * 1e9) | 0, { w: 720 });
   TITLE = { world: w, cam: { x: 60, y: 30 }, time: .12, daylight: 1, mobs: [], drops: [], proj: [], parts: [], clouds: [], toasts: [], player: null, crystals: null, dragon: null, shake: 0, isTitle: true };

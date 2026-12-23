@@ -503,10 +503,10 @@ const M3 = {
   dragon: { r: 2.3, h: 2.6, hp: 200, speed: 0, hostile: true, boss: true, own: true, name: 'the Ender Dragon', drops: [] },   // own: moved by js/end3d.js
   crystal: { r: .7, h: 1.8, hp: 1, speed: 0, own: true, drops: [] },
   zpig: { r: .32, h: 1.95, hp: 20, speed: 2.4, dmg: 5, hostile: true, pack: true, hot: true, name: 'a Zombie Piglin', drops: [[I.NUGGET, 0, 3], [I.GOLD, 0, 1]] },   // pack: hit one, and all of them come
-  ashen: { r: .32, h: 2.35, hp: 24, speed: 2.8, dmg: 6, hostile: true, hot: true, name: 'an Ashen Guard', drops: [[I.COAL, 0, 2], [I.QUARTZ, 0, 1]] },
+  ashen: { r: .32, h: 2.35, hp: 24, speed: 2.7, dmg: 5, hostile: true, hot: true, name: 'an Ashen Guard', drops: [[I.COAL, 0, 2], [I.QUARTZ, 0, 1]] },
   blaze: { r: .34, h: 1.8, hp: 24, speed: 3, hostile: true, hot: true, ai: true, name: 'a Blaze', drops: [[I.BLAZEROD, 0, 1]] },   // ai: moved by js/nether3d.js
   ghast: { r: 2, h: 4, hp: 14, speed: 3, hostile: true, hot: true, ai: true, far: 100, name: 'a Ghast', drops: [[I.TEAR, 1, 1], [I.COAL, 0, 2]] },
-  magma: { r: .62, h: 1.25, hp: 18, speed: 3, dmg: 5, hostile: true, hot: true, ai: true, big: true, name: 'a Magma Cube', drops: [[I.MCREAM, 0, 1]] },
+  magma: { r: .62, h: 1.25, hp: 18, speed: 3, dmg: 4, hostile: true, hot: true, ai: true, big: true, name: 'a Magma Cube', drops: [[I.MCREAM, 0, 1]] },
   magmini: { r: .32, h: .64, hp: 5, speed: 3, dmg: 2, hostile: true, hot: true, ai: true, name: 'a small Magma Cube', drops: [] },
   fball: { r: .5, h: .9, hp: 1, speed: 0, hot: true, ai: true, far: 100, name: 'a fireball', drops: [] },
   boomcap: { r: .38, h: 1.45, hp: 16, speed: 2.5, hostile: true, name: 'a Boomcap', drops: [[I.COAL, 1, 2]] },
@@ -632,9 +632,9 @@ function updateProj(dt) {
   for (const a of G.proj) if (a.dead) SHARE.landed(a); G.proj = G.proj.filter(a => !a.dead);
 }
 function boomFx(x, y, z) { const d = nearMe(x, y, z); sfxAt(d * .6, 'explode'); if (d < 24) G.shake = Math.max(G.shake, .5 * (1 - d / 24)); puff(x, y, z, 50, ['#fff1a8', '#ffb347', '#8d8d96', '#5b5b66'], 9, 2); }
-function explode3(x, y, z, r, cause) {
+function explode3(x, y, z, r, cause, power = 15) {
   SHARE.boom(x, y, z); for (const p of crew()) { if (!p.alive) continue; const pd = Math.hypot(p.x - x, p.y + .9 - y, p.z - z); let open = 0; for (const ty of [.2, .9, 1.6]) { const dx = p.x - x, dy = p.y + ty - y, dz = p.z - z, l = Math.hypot(dx, dy, dz) || 1; if (!ray(x, y, z, dx / l || 1e-6, dy / l || 1e-6, dz / l || 1e-6, l, true)) open++; }   // walls shield you from the blast
-  if (pd < r + 2.5 && open) hurtAny(p, Math.round(15 * (1 - pd / (r + 2.5)) * open / 3) + 1, cause, p.x - x, p.z - z); }
+  if (pd < r + 2.5 && open) hurtAny(p, Math.round(power * (1 - pd / (r + 2.5)) * open / 3) + 1, cause, p.x - x, p.z - z); }
   boomFx(x, y, z);
   for (let a = F(x - r); a <= x + r; a++) for (let b = F(y - r); b <= y + r; b++) for (let c = F(z - r); c <= z + r; c++) { const id = get(a, b, c), d = Math.hypot(a + .5 - x, b + .5 - y, c + .5 - z); if (!id || BLOCK[id].unb || id === T.OBSIDIAN || isChest(id) || isFurn(id) || d > r * (.75 + Math.random() * .3)) continue; setB(a, b, c, 0); if (Math.random() < .25) for (const dr of BLOCKS3.drops(id)) drop(a + .5, b + .5, c + .5, newSlot(dr[0], dr[1])); }
 
@@ -897,7 +897,7 @@ function update3(dt) {
   if ((STATE === 'paused' && !SHARE.role) || STATE === 'loading') return; const guest = SHARE.role === 'guest'; snap(); G.run += dt;
   END3.tick(dt); NETHER3.tick(dt); RD = clamp(OPT.rd | 0 || 7, END3.inside(G.player) ? 7 : 3, 12);
   G.time += dt / DAY3; if (G.time >= 1) { G.time -= 1; G.dayCount++; toast(`Day ${G.dayCount}`, '#ffe9a8'); GOALS3.on('day', G.dayCount); }
-  G.daylight = dayCurve3(G.time); const night = G.daylight < .45; if (night && !G.isNight && G.lastNightToast !== G.dayCount) { G.lastNightToast = G.dayCount; if (!G.creative) { toast('Night is falling... stay near the light!', '#a5b4fc', 4.5); sfx('night'); VOICE3.say('night'); } } G.isNight = night;
+  G.daylight = dayCurve3(G.time); const night = G.daylight < .45; if (night && !G.isNight && G.lastNightToast !== G.dayCount) { G.lastNightToast = G.dayCount; if (!G.creative && !END3.inside(G.player) && !NETHER3.inside(G.player)) { toast('Night is falling... stay near the light!', '#a5b4fc', 4.5); sfx('night'); VOICE3.say('night'); } } G.isNight = night;
   for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0); G.shake = Math.max(0, G.shake - dt); G.hurtFlash = Math.max(0, G.hurtFlash - dt);
   updateP(dt); SHARE.tick(dt); openTick(dt); if (guest) SHARE.creatures(dt); else for (const m of G.mobs) if (!m.dead) updateMob(m, dt); G.mobs = G.mobs.filter(m => !m.dead);
   if (guest) SHARE.things(dt); else for (const d of G.drops) updateDrop(d, dt); G.drops = G.drops.filter(d => !d.dead); updateProj(dt); updateParts(dt); if (guest) { G.flow.length = W.guests.length = 0; } else { spawn3(dt); if (W.guests.length) moveIn(); flowTick(dt); } boats(dt); works(dt); if (SHARE.role) walkers(dt); ambient(dt); GOALS3.tick(dt);
@@ -1311,7 +1311,8 @@ function pickBlock() {
   if (!aim || aimM) return; const p = G.player, id = aim.id === T.TRUNK ? T.LOG : BASE[aim.id] === T.WHEAT0 ? I.SEEDS : BASE[aim.id], i = p.inv.findIndex(s => s && s.id === id); if (i >= 0 && i < 9) p.sel = i; else if (i >= 9) { const t = p.inv[p.sel]; p.inv[p.sel] = p.inv[i]; p.inv[i] = t; }
   else if (G.creative && ITEM[id]) { const free = p.inv.findIndex((s, k) => !s && k < 9); if (free >= 0) p.sel = free; p.inv[p.sel] = newSlot(id, maxStack(id)); } else return; sfx('click');
 }
-function tp(x, y, z) { const p = G.player; Object.assign(p, { x, y: clamp(y, 1, H + 20), z, vx: 0, vy: 0, vz: 0, noFall: true, peak: y, eyeS: undefined, glide: false, rocket: 0 }); prime(1); let k = 0; while (hits(p.x, p.y, p.z, p.r, p.h) && k++ < H) p.y = F(p.y) + 1; }
+function tp(x, y, z) { const p = G.player, far = Math.hypot(p.x - x, p.z - z) > 120; Object.assign(p, { x, y: clamp(y, 1, H + 20), z, vx: 0, vy: 0, vz: 0, noFall: true, peak: y, eyeS: undefined, glide: false, rocket: 0 }); prime(far ? 3 : 1);   // far away: have the land around you ready before you see it
+  let k = 0; while (hits(p.x, p.y, p.z, p.r, p.h) && k++ < H) p.y = F(p.y) + 1; }
 function summon(t, n) { const p = G.player, d = dirOf(p.yaw, 0); for (let i = 0; i < n; i++) { const x = p.x + d[0] * 4 + (Math.random() - .5) * 2, z = p.z + d[2] * 4 + (Math.random() - .5) * 2; let y = p.y, k = 0; while (hits(x, y, z, M3[t].r, M3[t].h) && k++ < 30) y = F(y) + 1; G.mobs.push(mob(t, x, y, z)); } }
 // places /locate can find
 const PLACES = ['tower', 'portal', 'city', 'ship', 'village', 'temple', 'igloo', 'cabin', 'circle', 'camp', 'mine', 'dungeon', 'ruinedportal', ...Object.keys(NETHER3.KIND)];
