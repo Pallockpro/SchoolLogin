@@ -1232,22 +1232,20 @@ function project(x, y, z) { if (!viewNow) return null; const m = viewNow.VP, X =
 // ---------------------------------------------------------------------
 let everLocked = false, freeLook = false;
 const locked = () => document.pointerLockElement === canvas;
-function lock() { if (TOUCH || locked() || !canvas.requestPointerLock) { if (!canvas.requestPointerLock) freeLook = true; return; } try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { if (!everLocked) freeLook = true; }); } catch (e) { freeLook = true; } }
+// raw input: the mouse itself is read, not the cursor, so there is no cursor to put back and no false jump from that.
+// Only a computer that has no raw input at all falls back to the normal kind.
+let rawOK = true;
+function lock() {
+  if (TOUCH || locked() || !canvas.requestPointerLock) { if (!canvas.requestPointerLock) freeLook = true; return; } const no = () => { if (!everLocked) freeLook = true; }, raw = rawOK && OPT.raw !== 0;
+  const ask = raw => { try { const r = raw ? canvas.requestPointerLock({ unadjustedMovement: true }) : canvas.requestPointerLock(); if (r && r.then) r.then(() => { MOUSE3.raw = raw; }, e => { if (raw && e && e.name === 'NotSupportedError') { rawOK = false; ask(false); } else no(); }); } catch (e) { if (raw) { rawOK = false; ask(false); } else no(); } }; ask(raw);
+}
 function unlock() { if (locked()) document.exitPointerLock(); }
 document.addEventListener('pointerlockerror', () => { if (!everLocked) freeLook = true; });
-// While the mouse is captured, browsers now and then report one huge step that never happened (Chrome on Windows does), and
-// the view would snap away. A real quick turn goes on in the same direction, a false step stands alone. So a step that
-// is far bigger than the ones before it waits for the next one, a few milliseconds, and only counts if that one agrees.
-const steps = [0, 0, 0]; let doubt = null, lockedAt = -1e9;
-function mouseLook(x, y, now) {
-  const d = Math.hypot(x, y); if (!d || now - lockedAt < 70) return; const go = (a, b, l) => { steps.push(l); steps.shift(); look(clamp(a, -700, 700), clamp(b, -700, 700)); };
-  if (doubt) { const o = doubt; doubt = null; if (now - o.t < 130 && d > o.d * .28 && o.x * x + o.y * y > .55 * o.d * d) go(o.x, o.y, o.d); }
-  if (d > 90 && d > Math.max(...steps) * 5 + 40) { doubt = { x, y, d, t: now }; return; } go(x, y, d);
-}
-document.addEventListener('pointerlockchange', () => { doubt = null; lockedAt = performance.now(); if (locked()) { everLocked = true; freeLook = false; } else if (G && G.is3D && STATE === 'playing' && !invOpen && !chatOpen && !GOALS3.open) pauseGame(); });
+let lockedAt = -1e9;
+document.addEventListener('pointerlockchange', () => { MOUSE3.reset(); lockedAt = performance.now(); if (locked()) { everLocked = true; freeLook = false; } else if (G && G.is3D && STATE === 'playing' && !invOpen && !chatOpen && !GOALS3.open) pauseGame(); });
 const wantLock = () => { if (TOUCH || locked()) return false; const free = freeLook; lock(); return !free; };
 function look(dx, dy, k = .0023) { const p = G.player; if (!p || !p.alive || STATE !== 'playing') return; const s = OPT.sens * k * (1 - p.bow * .25); p.yaw -= dx * s; p.pitch = clamp(p.pitch - dy * s, -1.55, 1.55); }
-addEventListener('mousemove', e => { if (G && G.is3D && STATE === 'playing' && !invOpen && !chatOpen && !GOALS3.open && (locked() || freeLook)) mouseLook(e.movementX || 0, e.movementY || 0, e.timeStamp); });
+addEventListener(MOUSE3.EVENT, e => { if (e.pointerType && e.pointerType !== 'mouse') return; if (!(G && G.is3D && STATE === 'playing' && !invOpen && !chatOpen && !GOALS3.open && (locked() || freeLook)) || performance.now() - lockedAt < 70) return; const [x, y] = MOUSE3.read(e); if (x || y) look(x, y); });
 
 // ---------------------------------------------------------------------
 //  Start / save
