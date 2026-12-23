@@ -941,6 +941,8 @@ function icon(M, id, s) { // item picture with real thickness
   for (const [a, b, e, m, hor] of edgesOf(id)) for (const [w, z] of [[a, -t], [b, -t], [b, t], [a, t]]) { const uu = clamp(w, a + .01, b - .01); hor ? q(w, e, z, uu, m, .86) : q(e, w, z, m, uu, .92); } EK = k0; EG = g0;
 }
 const isCube = id => ITEM[id] && ITEM[id].kind === 'block' && !CROSS.has(id) && id !== T.TORCH && id !== T.LADDER && !isDoor(id);
+// axes and hoes have their blade on one side only: turned half around their handle, it points to where you strike
+const AROUND = [0, 1, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0], bladed = id => ITEM[id] && (ITEM[id].tool === 'axe' || ITEM[id].tool === 'hoe');
 const limb3 = (M, x, y, z, rx, rz = 0) => mMul(M, mMul(mT(x, y, z), rz ? mMul(mZ(rz), mX(rx)) : mX(rx)));
 const texM = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texM); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, MOBS3D.im); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 // draws one painted box of a creature; x, y, z and grow are in model pixels
@@ -1013,7 +1015,7 @@ function drawChase(M, p, o) {
   if (skin) { bindT(9, skin.tex); flushE(9); for (const a of wear) sbox(...a); } flushE(2);
   if (p.arm[1] && p.arm[1].id === I.ELYTRA) { MA.t = T3; MOBS3D.draw.wings(MA, mMul(Tq, mMul(mT(0, 11.6 * U, 2.35 * U), mS(U * 16))), gl0, Math.sin(T3 * 1.8) * .03 + q.run * q.go * .25, sn); flushE(8); }
   if (id && isCube(id)) { const k = KIND[id] === 3 ? 3 : 0; wHd.v = 0; box(wHd, -.15, -.15, -.15, .15, id === T.BEDROLL ? -.05 : .15, .15, FACE[id], ES, k ? 255 : EB, { M: mMul(H1, mMul(mT(0, -10.5 * U, -2.8 * U), mY(.75))), kind: k }); flushC(wHd); }
-  else if (id) { const k = ITEM[id].kind, z = k === 'tool' ? .9 : k === 'bow' ? .8 : .5; icon(mMul(H1, mMul(mT(0, -9.4 * U, k === 'tool' ? 0 : -1.5 * U), mMul(mY(Math.PI / 2), mMul(mZ(k === 'tool' ? -.75 : k === 'bow' ? -Math.PI / 4 : 0), k === 'tool' ? mT(.33 * z, .33 * z, 0) : mT(k === 'bow' ? -.05 : .06, 0, 0))))), k === 'bow' && own ? bowPic(p.bow) : id, z); flushE(); }
+  else if (id) { const k = ITEM[id].kind, z = k === 'tool' ? .9 : k === 'bow' ? .8 : .5; const M1 = mMul(H1, mMul(mT(0, -9.4 * U, k === 'tool' ? 0 : -1.5 * U), mMul(mY(Math.PI / 2), mMul(mZ(k === 'tool' ? -.75 : k === 'bow' ? -Math.PI / 4 : 0), k === 'tool' ? mT(.33 * z, .33 * z, 0) : mT(k === 'bow' ? -.05 : .06, 0, 0))))); icon(bladed(id) ? mMul(M1, AROUND) : M1, k === 'bow' && own ? bowPic(p.bow) : id, z); flushE(); }
 }
 let dollY = 0, dollP = 0; const wrapA = a => a - Math.round(a / TAU) * TAU;
 // a player standing in the world: this one or somebody else. Falls over when beaten.
@@ -1252,7 +1254,7 @@ function hand3d(p, dt, asp, E, R, U, d) {
     const tool = kind === 'tool', bow = kind === 'bow', b = smooth(h.bow), full = h.bow > .97 ? 1 : 0, kick = h.k === 'shoot' && h.t < 1 ? Math.sin(Math.PI * Math.min(1, h.t * 2.2)) * Math.pow(1 - h.t, 1.5) : 0;
     const M = bow ? mMul(mT(lerp(nx + bx, .16, b) + full * Math.sin(T3 * 41) * .003, lerp(-.30, -.13, b) + by * (1 - b * .6) + full * Math.sin(T3 * 53) * .003, lerp(-.92, -.70, b) - kick * .16), mMul(mY(lerp(2.42, 1.98, b)), mMul(mX(-(1 - up) * .5), mZ(Math.PI / 4 + lerp(.16, .02, b) - kick * .22))))
       : mMul(base, tool ? mMul(mT(-.06, .14, 0), mMul(mY(Math.PI - .55), mMul(mX(-.12), mZ(.42)))) : mMul(mT(.0, .06, -.04), mMul(mY(-.3), mZ(.08))));
-    icon(M, bow ? bowPic(p.bow > 0 ? h.bow : 0) : cur, tool ? .54 : bow ? .70 : .38);
+    icon(bladed(cur) ? mMul(M, AROUND) : M, bow ? bowPic(p.bow > 0 ? h.bow : 0) : cur, tool ? .54 : bow ? .70 : .38);
   }
   flushC(wHd); flushE();
   if (!cur) { // shoulder off screen at the lower right, fist towards the middle; roll shows the top and inner side
