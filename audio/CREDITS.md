@@ -8,7 +8,7 @@ Most of this game was made for it: the code, the textures, the creatures, the mu
 |---|---|---|---|
 | [7 Eating Crunches](https://opengameart.org/content/7-eating-crunches) | Eating, and the crack in a big fall (`effects.mp3`) | StarNinjas | Public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) |
 | [37 hits/punches](https://opengameart.org/content/37-hitspunches) | Hits, being hurt, falls (`effects.mp3`) | Independent.nu | Public domain (CC0) |
-| Voices from [Fish Audio](https://fish.audio) | Everything that is spoken (`voice/`). The voice of the secret message and of "made by mommy Claude" is a community voice on Fish Audio | Fish Audio and its community | Made with their service |
+| Voices from [Fish Audio](https://fish.audio) | Everything that is spoken (`voice/`). The voice of the secret message is a community voice on Fish Audio | Fish Audio and its community | Made with their service |
 | [Source Serif 4](https://github.com/adobe-fonts/source-serif) | The words in the film (`fonts/source-serif-600.woff2`) | Adobe | SIL Open Font License |
 | Fredoka | Text in 2D worlds (`fonts/`) | The Fredoka Project Authors | SIL Open Font License |
 | The Claude name and logo | The film after the credits | Anthropic | Trademarks of Anthropic, shown to thank Claude |
