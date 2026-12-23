@@ -99,6 +99,9 @@ function sfx(name, arg) {
       case 'click': tone(880, .035, 'sine', .05); break;
       // fights in 3D worlds: a dull thump with a slap on top; a crit cracks as well
       // the End
+      case 'wings': grain(0, .16, .22, 700, 'bandpass', 1.2, .02); grain(.05, .2, .12, 1700, 'bandpass', 1.4, .05); break;
+      case 'soar': { const v = clamp((+arg || 0) / 36, 0, 1.2); grain(0, .62, .03 + v * .13, 380 + v * 900, 'bandpass', .8, .2); if (v > .5) grain(.05, .5, v * .05, 2400, 'bandpass', 1, .2); break; }
+      case 'rocket': grain(0, 1.1, .3, 900, 'bandpass', .6, .02); grain(0, .5, .16, 3600, 'highpass', .7, .01); tone(180, .7, 'sawtooth', .04, 2.4); break;
       case 'breath': grain(0, .9, .22, 700, 'bandpass', .7, .12); grain(.05, .7, .10, 2600, 'bandpass', 1.2, .2); tone(96, .7, 'sawtooth', .04, .6); break;
       case 'blink': tone(980, .16, 'sine', .08, .35); tone(520, .22, 'triangle', .07, 2.2, .03); grain(0, .12, .07, 2400, 'bandpass', 3, .01); break;
       case 'ambEnd': { const f = [49, 55, 61.7, 73.4][Math.random() * 4 | 0]; tone(f, 6, 'sine', .07, 1.01); tone(f * 1.5, 5.5, 'sine', .035, .99, .5); if (Math.random() < .5) tone(f * 8, 2.6, 'sine', .010, .97, 1.4); grain(.4, 4.5, .022, 240, 'bandpass', .8, 1.6); break; }

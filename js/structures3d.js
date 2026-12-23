@@ -189,10 +189,13 @@ const LOOT = {
   circle: [[I.GOLD, 1, 4], [I.SEEDS, 2, 6], [I.GAPPLE, 1, 1, .5], [I.DIAMOND, 1, 1, .3], [T.LAMP, 1, 3, .6]],
   camp: [[I.COOKED, 1, 3], [T.TORCH, 4, 8], [I.SPICK, 1, 1, .5], [I.SAXE, 1, 1, .4], [I.BOAT, 1, 1, .4], [I.STRING, 1, 4, .5]],
   mine: [[I.COAL, 4, 12], [I.IRON, 2, 6], [T.TORCH, 6, 14], [I.GOLD, 1, 4, .5], [I.DIAMOND, 1, 2, .3], [I.IPICK, 1, 1, .3], [I.BREAD, 1, 3, .6], [T.LANTERN, 2, 5, .4]],
+  cityhall: [[I.IRON, 4, 9], [I.GOLD, 3, 8], [I.ROCKET, 3, 8, .6], [I.DIAMOND, 1, 3, .4], [I.GAPPLE, 1, 1, .3], [I.FRUIT, 2, 6, .7]],
+  city: [[I.DIAMOND, 2, 6, .85], [I.IRON, 4, 10], [I.GOLD, 3, 9, .7], [I.ROCKET, 4, 12, .7], [I.DIAMONDSET, 1, 1, .22], [I.DIAMONDSET + 1, 1, 1, .18], [I.DIAMONDSET + 2, 1, 1, .2], [I.DIAMONDSET + 3, 1, 1, .22], [I.IRONSET + 1, 1, 1, .4], [I.DSWORD, 1, 1, .25], [I.DPICK, 1, 1, .22], [I.GAPPLE, 1, 2, .4]],
+  ship: [[I.ROCKET, 8, 16], [I.DIAMOND, 3, 7], [I.GAPPLE, 1, 2, .6], [I.DSWORD, 1, 1, .35]],
   strong: [[I.ARROW, 10, 24], [I.BREAD, 2, 5], [I.IRON, 3, 8], [I.BOW, 1, 1, .5], [I.DIAMOND, 1, 3, .7], [I.GAPPLE, 1, 2, .7], [I.GOLD, 2, 6, .6], [T.TORCH, 6, 14, .7], [I.IRONSET + 1, 1, 1, .35], [I.DSWORD, 1, 1, .15]],
   dungeon: [[I.IRON, 1, 4], [I.STRING, 1, 4], [I.BREAD, 1, 2, .6], [I.GOLD, 1, 4, .5], [I.GAPPLE, 1, 1, .25], [I.DIAMOND, 1, 1, .2], [I.IRONSET + 2, 1, 1, .2]],
 };
-function fill(kind, seed) { const R = mulberry32(seed), sl = new Array(27).fill(null); if (kind === 'tower') sl[13] = newSlot(I.EYE, 1); for (const [id, a, b, odds = 1] of LOOT[kind]) { if (R() > odds) continue; let i = R() * 27 | 0, k = 0; while (sl[i] && k++ < 27) i = (i + 1) % 27; if (!sl[i]) sl[i] = newSlot(id, a + (R() * (b - a + 1) | 0)); } return sl; }
+function fill(kind, seed) { const R = mulberry32(seed), sl = new Array(27).fill(null); if (kind === 'tower') sl[13] = newSlot(I.EYE, 1); if (kind === 'ship') sl[13] = newSlot(I.ELYTRA, 1); for (const [id, a, b, odds = 1] of LOOT[kind]) { if (R() > odds) continue; let i = R() * 27 | 0, k = 0; while (sl[i] && k++ < 27) i = (i + 1) % 27; if (!sl[i]) sl[i] = newSlot(id, a + (R() * (b - a + 1) | 0)); } return sl; }
 const NAMES = { village: 'Village', tower: 'Ruin tower', temple: 'Desert temple', igloo: 'Igloo', cabin: 'Cabin', circle: 'Stone circle', camp: 'Camp', mine: 'Old mine', dungeon: 'Dungeon' };
 return { KINDS, NAMES, bind, near, touching, covers, build: (s, c) => BUILD[s.kind](s, c), fill, eyeChest, strong, towerTop, folk, mineY, roomY };
 })();

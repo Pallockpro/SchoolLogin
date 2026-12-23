@@ -162,12 +162,13 @@ const entFS = HEAD + `in vec2 vU; in vec4 vC, vE; in vec3 vP; uniform sampler2D 
     o = finish(fogged(c, vP), t.a); }`;
 
 // ---- sky: haze, square sun, two moons, stars, blocky clouds you can see the sides of
-const skyFS = HEAD + `in vec2 vP; uniform vec3 uR, uU, uF; uniform vec2 uTan; uniform float uNight, uEnd; ${ENV} out vec4 o;
+const skyFS = HEAD + `#define DUST(s) (vn(d.yz*s*1.3 + s*5. + 40.)*k3.x + vn(d.xz*s*1.3 + s*9. + 20.)*k3.y + vn(d.xy*s*1.3 + s*3. + 60.)*k3.z)
+  in vec2 vP; uniform vec3 uR, uU, uF; uniform vec2 uTan; uniform float uNight, uEnd; ${ENV} out vec4 o;
   float cloud(vec2 g){ return step(.565, vn(g*.23)*.68 + vn(g*.61+9.)*.32); }
   void main(){ vec3 d = normalize(uF + uR*vP.x*uTan.x + uU*vP.y*uTan.y), c = skyCol(d);
     if (uEnd > .5) { // the End: no sun and no moon, only violet dust and stars all around
-      vec3 a = abs(d); vec2 q = a.y>a.x&&a.y>a.z ? d.xz/a.y : a.x>a.z ? d.yz/a.x+7. : d.xy/a.z+13.; float n = vn(q*3.)*.55 + vn(q*7.+4.)*.3 + vn(q*17.)*.15, m = vn(q*2.2+20.); vec2 g = floor(q*70.); float r = h21(g), w = h21(floor(q*36.) + 9.);
-      c = mix(vec3(.0060,.0035,.0115), vec3(.034,.014,.055), smoothstep(.35,.8,n)) + vec3(.045,.010,.060)*smoothstep(.55,.95,m*n*1.7) + vec3(.006,.014,.030)*smoothstep(.5,.9,vn(q*4.+50.)); c *= .82 + .36*h21(floor(q*90.));
+      vec3 a = abs(d); vec2 q = a.y>a.x&&a.y>a.z ? d.xz/a.y : a.x>a.z ? d.yz/a.x+7. : d.xy/a.z+13.; vec3 k3 = a*a*a*a; k3 /= k3.x + k3.y + k3.z; float n = DUST(3.)*.55 + DUST(7.)*.3 + DUST(17.)*.15, m = DUST(2.2); vec2 g = floor(q*70.); float r = h21(g), w = h21(floor(q*36.) + 9.);
+      c = mix(vec3(.0060,.0035,.0115), vec3(.034,.014,.055), smoothstep(.32,.72,n)) + vec3(.050,.011,.066)*smoothstep(.46,.86,m*n*1.75) + vec3(.006,.014,.030)*smoothstep(.5,.9,DUST(4.3)); c *= .82 + .36*h21(floor(q*90.));
       c += step(.9925, r)*(.3+.7*h21(g+5.))*(.7+.3*sin(uTime*1.4+r*900.))*vec3(.85,.72,1.1)*.7 + step(.9965, w)*vec3(.55,.35,.9)*.16; o = finish(c, 1.); return; }
     if (uFog.w > .5) { o = finish(uFogC, 1.); return; } if (uDeep > .99) { o = finish(c*.03, 1.); return; }
     float up = smoothstep(-.03, .12, d.y);

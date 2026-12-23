@@ -28,7 +28,7 @@ Every key can be changed under **Options → Key Binds**. Field of view, camera 
 | E | Inventory, crafting and recipe book |
 | G | Goals |
 | Q | Drop an item |
-| V | See your character from behind or in front |
+| V | See your character, and again to go back to first person. Shift+V shows it from the front |
 | Tab (hold) | Who is here, in multiplayer |
 | W twice | Sprint |
 | T or / | Chat and commands |
@@ -55,6 +55,7 @@ In the inventory you can drag items, or tap one and then a slot. Hold a stack to
 - **Furnaces:** put raw food, ore, sand, clay or logs on top and fuel below.
 - **Farming:** till grass with a hoe near water, plant seeds and wait.
 - **The End:** three ruin towers each hide an Ender Eye. The End portal lies under an old ruin, at a different place in every world. Put the eyes into its three empty frames and jump in. Crystals on the towers heal the Ender Dragon, so shoot them first. When it is beaten, the portal in the middle lights up: jump in for the end credits and the way home.
+- **Beyond the dragon:** a small portal at the edge of its island then leads to floating islands without end, with starvines and rare End cities. Some cities have a ship with **elytra** in the cabin. Wear them, jump off something high and press jump again to glide; rockets push you forward. `/tp city` and `/tp ship` take you there.
 - **Places:** villages, ruin towers, desert temples, igloos, cabins, stone circles, camps, old mines and dungeons. They are rare and depend on the biome. `/locate` finds the nearest one.
 - **Fighting:** hit somebody while you are falling for a critical hit, half as strong again. That works on animals, monsters, villagers and other players. A fully drawn bow does it too.
 - **Creatures:** monsters come out in the dark, at least 24 blocks away and never where you are looking. Walls stop their attacks and explosions.

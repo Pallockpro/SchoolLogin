@@ -17,7 +17,7 @@ const setMode = c => { G.creative = c; if (CUR) CUR.mode = c ? 'creative' : 'sur
 const SPOTS = () => G.is3D ? ['portal', 'end', 'village', 'spawn', ...GAME3D.PLACES.filter(w => w !== 'village' && w !== 'portal')] : ['portal', 'village', 'spawn'];
 function goTo(w) {
   if (!G.is3D) return goTo2(w); if (w === 'spawn') { const s = G.world.home; GAME3D.tp(s.x, s.y, s.z); return 'Welcome back to spawn.'; }
-  if (w === 'end') { const q = END3.GATE; GAME3D.tp(q.x, q.y, q.z); G.player.yaw = q.yaw; return 'Welcome to the End.'; } if (END3.inside(G.player) && w !== 'portal') throw new CmdError('First leave the End, for example with /spawn.');
+  if (w === 'end') { const q = END3.GATE; GAME3D.tp(q.x, q.y, q.z); G.player.yaw = q.yaw; return 'Welcome to the End.'; } if (END3.inside(G.player) && !['portal', 'city', 'ship'].includes(w)) throw new CmdError('First leave the End, for example with /spawn.');
   const r = GAME3D.locate(w); if (!r) throw new CmdError(`There is no ${w} anywhere near here.`); GAME3D.tp(r.x + .5, r.y + (w === 'portal' ? .02 : 0), r.z + .5); if (r.yaw !== undefined) { G.player.yaw = r.yaw; G.player.pitch = -.15; }
   return w === 'portal' ? `This is the End portal. ${G.eyes >= 3 ? 'It is open, jump in!' : `It needs ${3 - G.eyes} more Ender Eye${G.eyes === 2 ? '' : 's'}.`}` : `Teleported to the nearest ${r.n.toLowerCase()}, ${r.d} blocks away.`;
 }

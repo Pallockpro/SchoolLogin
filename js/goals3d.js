@@ -41,6 +41,8 @@ const EXTRA = [
   { id: 'x_armor', t: 'Suit up', h: () => 'Put on armor.', ic: I.IRONSET + 1, n: 1, p: () => G.player.arm.some(a => a) ? 1 : 0 },
   { id: 'x_high', t: 'Top of the world', h: () => 'Stand on a mountain above height 70.', ic: T.SNOW, n: 1, p: () => G.player.onGround && G.player.y > 70 ? 1 : 0 },
   { id: 'x_gold', t: 'Golden snack', h: () => 'Eat a golden apple.', ic: I.GAPPLE, n: 1, p: () => cnt('e' + I.GAPPLE) },
+  { id: 'x_city', t: 'Far beyond', h: () => 'Beat the dragon, take the small portal at the edge of its island and find an End city.', ic: T.VIOLET, n: 1, p: () => cnt('city') },
+  { id: 'x_wings', t: 'Take wing', h: K('Find elytra in an End ship. Wear them, jump off something high and press jump again.', 'Find elytra in an End ship. Wear them, jump off something high and tap jump again.'), ic: I.ELYTRA, n: 1, p: () => cnt('glide') },
   { id: 'x_bow', t: 'Sharp shooter', h: () => 'Craft a bow.', ic: I.BOW, n: 1, p: () => has(I.BOW) ? 1 : cnt('c' + I.BOW) },
 ];
 const st = () => { if (!G.goals.done) G.goals.done = {}; if (!G.goals.c) G.goals.c = {}; return G.goals; };
@@ -49,7 +51,7 @@ const current = () => on3() ? MAIN.find(g => !done(g.id)) || null : null;
 // something happened in the world
 function on(what, arg) {
   if (!on3()) return; const c = st().c, add = (k, n = 1) => { c[k] = (c[k] || 0) + n; };
-  if (what === 'pickup') { if (BLOCKS3.LOGS.includes(arg.id)) add('log', arg.n); if (arg.id === T.COBBLE) add('cobble', arg.n); } else if (what === 'craft') { add('c' + arg.id, arg.n); if (BLOCKS3.PLANKS.includes(arg.id)) add('planks', arg.n); } else if (what === 'place') { if (arg === T.TABLE || arg === T.FURNACE) add('p' + arg); } else if (what === 'kill') add('kill'); else if (what === 'eat') add('e' + arg); else if (['sleep', 'till', 'trade'].includes(what)) add(what);
+  if (what === 'pickup') { if (BLOCKS3.LOGS.includes(arg.id)) add('log', arg.n); if (arg.id === T.COBBLE) add('cobble', arg.n); } else if (what === 'craft') { add('c' + arg.id, arg.n); if (BLOCKS3.PLANKS.includes(arg.id)) add('planks', arg.n); } else if (what === 'place') { if (arg === T.TABLE || arg === T.FURNACE) add('p' + arg); } else if (what === 'kill') add('kill'); else if (what === 'eat') add('e' + arg); else if (['sleep', 'till', 'trade', 'glide', 'city'].includes(what)) add(what);
 }
 let wait = 0, bump = 0, last = null;
 function tick(dt) {
