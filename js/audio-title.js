@@ -59,17 +59,25 @@ function matSfx(name, mat) {
   if (name === 'step') m(.075, p); else if (name === 'land') { m(.15, p * .85); grain(0, .1, .12, 180, 'lowpass', 1, .003); } else if (name === 'dig') m(.13, p * .9); else if (name === 'place') { m(.21, p * .92); grain(.004, .05, .12, 260, 'lowpass'); }
   else if (name === 'break') { const o = sfxOut, later = (v, q, t) => setTimeout(() => { if (!AC || muted) return; sfxOut = o; m(v, q); sfxOut = null; }, t); m(.27, p * .86); later(.16, p * 1.05, 46); later(.09, p * 1.2, 95); if (mat === 'glass') for (let i = 0; i < 5; i++) tone(1700 + Math.random() * 2600, .16, 'sine', .035, .8, i * .03); } else return false; return true;
 }
-// Recorded sounds (audio/effects.mp3, see audio/CREDITS.md): one file, a clip every CLIP seconds. Until it is loaded,
-// or when a browser cannot load it (a page opened as a file), the made-up versions below are used.
-const CLIP = .56, CLIPS = { eat: [0, 7], thump: [7, 5], knock: [12, 3], ouch: [15, 4], fallS: [19, 3], fallB: [22, 3] }; let REC = null, recAsked = false; const recLast = {};
+// Recorded sounds (see audio/CREDITS.md): in each file one clip every so many seconds, and which clips are what: [first, how
+// many]. The first take of an animal is a long one, for when it is beaten. Until they are loaded, or when a browser cannot
+// load them (a page opened as a file), the made-up versions below are used.
+const TAPES = { 'audio/effects.mp3': [.56, { eat: [0, 7], thump: [7, 5], knock: [12, 3], ouch: [15, 4], fallS: [19, 3], fallB: [22, 3] }], 'audio/animals.mp3': [1.4, { cow: [0, 4], pig: [4, 4], sheep: [8, 3] }] };
+const REC = {}, recLast = {}, recNow = {}; let recAsked = false;
 function loadRecorded() {
   if (recAsked || !AC || !/^http/.test(location.protocol)) return; recAsked = true;
-  fetch('audio/effects.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => AC.decodeAudioData(b, ok, no))).then(all => {
-    const d = all.getChannelData(0), sr = all.sampleRate, n = Math.round(CLIP * sr), out = {}; for (const k in CLIPS) out[k] = Array.from({ length: CLIPS[k][1] }, (_, i) => { let at = Math.max(0, (CLIPS[k][0] + i) * n - Math.round(.03 * sr)); const end = Math.min(d.length, at + n); while (at < end - 1 && Math.abs(d[at]) < .02) at++; at = Math.max(0, at - Math.round(.002 * sr)); const c = AC.createBuffer(1, Math.max(1, end - at), sr); c.getChannelData(0).set(d.subarray(at, end)); return c; }); REC = out;
+  for (const [file, [clip, what]] of Object.entries(TAPES)) fetch(file).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => AC.decodeAudioData(b, ok, no))).then(all => {
+    const d = all.getChannelData(0), sr = all.sampleRate, n = Math.round(clip * sr); for (const k in what) REC[k] = Array.from({ length: what[k][1] }, (_, i) => { let at = Math.max(0, (what[k][0] + i) * n - Math.round(.03 * sr)); const end = Math.min(d.length, at + n); while (at < end - 1 && Math.abs(d[at]) < .02) at++; at = Math.max(0, at - Math.round(.002 * sr)); const c = AC.createBuffer(1, Math.max(1, end - at), sr); c.getChannelData(0).set(d.subarray(at, end)); return c; });
   }).catch(() => { });
 }
-// one of the takes, never the same twice in a row, each time a little different
-function recorded(name, vol, rate = 1) { const l = REC && REC[name]; if (!l) return false; let i = Math.random() * l.length | 0; if (i === recLast[name]) i = (i + 1) % l.length; recLast[name] = i; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = l[i]; s.playbackRate.value = rate * (.94 + Math.random() * .12); g.gain.value = vol * (.9 + Math.random() * .2); s.connect(g); g.connect(sfxOut || sfxBus); s.start(); return true; }
+// one of the takes, never the same twice in a row, each time a little different. which: this take and no other.
+// Returns what plays, so that it can be stopped.
+function recorded(name, vol, rate = 1, which = -1) { const l = REC[name]; if (!l) return false; let i = which < 0 ? Math.random() * l.length | 0 : which; if (which < 0 && i === recLast[name]) i = (i + 1) % l.length; recLast[name] = i; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = l[i]; s.playbackRate.value = rate * (.94 + Math.random() * .12); g.gain.value = vol * (.9 + Math.random() * .2); s.connect(g); g.connect(sfxOut || sfxBus); s.start(); return { s, g }; }
+// the voice of an animal. When it is hit again before it is done, the new cry takes over.
+function animal(kind, beaten) {
+  if (!REC[kind]) return false; const o = recNow[kind], n = REC[kind].length; if (o) { const t = AC.currentTime; o.g.gain.setTargetAtTime(0, t, .018); o.s.stop(t + .12); }
+  let i = 0; if (!beaten) { i = 1 + (Math.random() * (n - 1) | 0); if (i === recLast[kind]) i = i % (n - 1) + 1; } const q = recNow[kind] = recorded(kind, beaten ? .62 : .56, beaten ? .90 : 1, i); q.s.onended = () => { if (recNow[kind] === q) recNow[kind] = null; }; return true;
+}
 function sfx(name, arg) {
   if (!AC || muted) return; loadRecorded();
   const now = AC.currentTime; if (lastSfx[name] && now - lastSfx[name] < .035) return; lastSfx[name] = now;
@@ -128,7 +136,7 @@ function sfx(name, arg) {
       case 'fallS': if (recorded('fallS', .62)) break; tone(128, .09, 'sine', .3, .45); grain(0, .07, .36, 420, 'lowpass', .8, .002); grain(.012, .026, .24, 1500 + Math.random() * 300, 'bandpass', 3.2, .001); break;
       case 'fallB': if (recorded('fallB', .8)) break; tone(98, .2, 'sine', .46, .36); grain(0, .14, .5, 300, 'lowpass', .8, .002); for (let i = 0; i < 5; i++) grain(.008 + i * .017 + Math.random() * .008, .028, .34 - i * .04, 900 + Math.random() * 1500, 'bandpass', 3.4, .001); break;
       // what creatures say when they are hurt (arg: kind) and when they are beaten (kind + '!')
-      case 'cry': { const k = String(arg).replace('!', ''), d = String(arg).endsWith('!'), p = (d ? .78 : 1) * (.93 + Math.random() * .14), l = d ? 1.7 : 1;
+      case 'cry': { const k = String(arg).replace('!', ''), d = String(arg).endsWith('!'), p = (d ? .78 : 1) * (.93 + Math.random() * .14), l = d ? 1.7 : 1; if (animal(k, d)) break;
         if (k === 'pig') { tone(410 * p, .1 * l, 'sawtooth', .055, .62); tone(620 * p, .07 * l, 'triangle', .07, .55, .02); grain(.01, .09 * l, .07, 1100, 'bandpass', 3, .01); tone(300 * p, .09 * l, 'sawtooth', .04, 1.35, .1); }
         else if (k === 'cow') { tone(172 * p, .34 * l, 'sawtooth', .06, .66); tone(174 * p, .36 * l, 'triangle', .12, .64); grain(.02, .25 * l, .035, 520, 'bandpass', 2, .06); }
         else if (k === 'sheep') for (let i = 0; i < (d ? 9 : 6); i++) { tone((i % 2 ? 372 : 338) * p, .055, 'sawtooth', .05 - i * .004, .97, i * .046); tone((i % 2 ? 744 : 676) * p, .05, 'triangle', .025, .97, i * .046); }
