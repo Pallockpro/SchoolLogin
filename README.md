@@ -6,7 +6,7 @@ A mining, crafting and building game that runs in the browser. Nothing to instal
 
 ## Worlds
 
-Press **Play** to name a new world or go back to one of your others. Worlds save by themselves in your browser.
+Press **Play** to name a new world or go back to one of your others. Worlds save by themselves in your browser, and in your account while the [server](#multiplayer) is on.
 
 | | 3D world | 2D world |
 |---|---|---|
@@ -115,14 +115,16 @@ python server.py
 
 **Good to know**
 
-- The world runs in the game of whoever opened it, and is saved there, together with what every guest owns. When the host leaves, the world closes. If a connection drops, the game gets back in by itself.
+- The world runs in the game of whoever opened it, and is saved with it, together with what every guest owns. When the host leaves, the world closes. If a connection drops, the game gets back in by itself.
 - Everything is shared: blocks, creatures, items, arrows, boats, time, chests and furnaces with everything in them. A menu does not stop a shared world.
 - To skip the night, everybody has to sleep at the same time.
 - Hold **Tab** to see who is here and how good their connection is.
 - Only the host can use commands. `/kick name` removes somebody.
-- Your worlds belong to the address where you made them. Worlds made on `localhost` do not show up on the GitHub page, and the other way round.
+- Chat with **T**, or with the chat button on phones.
 
-**Skins.** Any Minecraft skin works: a PNG with 64x64 pixels, or an old one with 64x32. Slim arms are recognised. Click your name on the title screen to change it.
+**Your worlds are saved to your account** on the server, single player and hosted ones, once a minute and when you leave. Log in on another device and they are there. This browser keeps a copy, so you can go on when the server is off; what you did goes to your account when it is back. If a world was played in two places separately, the version on the server counts and yours is kept as a copy next to it. The server keeps them in `server-data/worlds`, one folder per account, and the version before the newest one as a safety net. One account has room for 200 MB; `--world-limit` changes that. To back everything up, copy the folder `server-data`.
+
+**Skins.** Any Minecraft skin works: a PNG with 64x64 pixels, or an old one with 64x32. Slim arms are recognised. Click your name on the title screen to change it. Your skin is saved to your account, and everybody in a world sees it.
 
 **Accounts** are in the folder `server-data` next to `server.py`. The server never sees passwords, only a proof that the player knows them. Still, use a password that you use nowhere else. Somebody forgot theirs? `python server.py --forget NAME` lets them choose a new one.
 
@@ -143,6 +145,7 @@ python server.py
 | `js/touch.js`, `js/touchinv.js` | Touch controls, and fingers in the inventory |
 | `js/players3d.js` | How players move, and the other people in the world |
 | `js/end3d.js`, `js/credits3d.js` | The End: island, dragon, portals; the end credits |
+| `js/cloud.js` | Worlds saved to your account |
 | `js/share3d.js` | Keeps a shared world the same for everybody |
 | `js/net3d.js` | Connection, accounts, skins, multiplayer screens |
 | `js/slotfx.js` | Movement in the inventory |

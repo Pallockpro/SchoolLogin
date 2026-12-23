@@ -18,12 +18,12 @@ function openStore() {
 const idb = (mode, fn) => new Promise((res, rej) => { const t = DB.transaction(['meta', 'data'], mode), r = fn(t.objectStore('meta'), t.objectStore('data')); t.oncomplete = () => res(r && r.result); t.onerror = t.onabort = () => rej(t.error); });
 async function listWorlds() { await openStore(); const a = DB ? await idb('readonly', m => m.getAll()) : [...MEMDB.meta.values()]; return a.sort((x, y) => y.played - x.played); }
 async function getWorld(id) { return DB ? idb('readonly', (m, d) => d.get(id)) : MEMDB.data.get(id); }
-async function deleteWorld(id) { if (DB) await idb('readwrite', (m, d) => { m.delete(id); d.delete(id); }); else { MEMDB.meta.delete(id); MEMDB.data.delete(id); } }
+async function deleteWorld(id) { const w = (await listWorlds()).find(q => q.id === id); CLOUD.removed(w); if (DB) await idb('readwrite', (m, d) => { m.delete(id); d.delete(id); }); else { MEMDB.meta.delete(id); MEMDB.data.delete(id); } }
 // ---- names: what you and your friends see in the lists
 const NAMEMAX = 28, tidyName = t => [...String(t).replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, NAMEMAX).join('').trim();
 async function renameWorld(id, name) {
-  if (CUR && CUR.id === id) { CUR.name = name; NET.renamed(name); await saveNow(); return; }
-  if (DB) await idb('readwrite', m => { const q = m.get(id); q.onsuccess = () => { if (q.result) m.put(Object.assign(q.result, { name })); }; }); else if (MEMDB.meta.has(id)) MEMDB.meta.get(id).name = name;
+  const named = Date.now(); if (CUR && CUR.id === id) { CUR.name = name; CUR.named = named; NET.renamed(name); await saveNow(); CLOUD.saved(true); return; }
+  if (DB) await idb('readwrite', m => { const q = m.get(id); q.onsuccess = () => { if (q.result) m.put(Object.assign(q.result, { name, named })); }; }); else if (MEMDB.meta.has(id)) Object.assign(MEMDB.meta.get(id), { name, named }); CLOUD.sync(id).catch(() => { });
 }
 // type over a name where it stands. Enter or clicking away keeps it, Escape does not. An empty name changes nothing.
 function editName(label, card, id, done) {
@@ -34,11 +34,11 @@ function editName(label, card, id, done) {
 }
 function saveNow() {
   if (!CUR || !G || G.isTitle || !G.player || STATE === 'transition' || STATE === 'loading') return Promise.resolve();
-  saveT = 0; saveNow.last = Date.now(); const meta = Object.assign(CUR, { played: Date.now(), day: G.dayCount });
+  saveT = 0; saveNow.last = Date.now(); const meta = Object.assign(CUR, { played: Date.now(), day: G.dayCount, dirty: 1 });
   try {
     const data = G.is3D ? GAME3D.save() : save2D();
-    if (!DB) { MEMDB.meta.set(meta.id, Object.assign({}, meta)); MEMDB.data.set(meta.id, structuredClone(data)); return Promise.resolve(); }
-    return idb('readwrite', (m, d) => { m.put(meta); d.put(data, meta.id); }).catch(saveFail);
+    if (!DB) { MEMDB.meta.set(meta.id, Object.assign({}, meta)); MEMDB.data.set(meta.id, structuredClone(data)); CLOUD.saved(); return Promise.resolve(); }
+    return idb('readwrite', (m, d) => { m.put(meta); d.put(data, meta.id); }).then(() => { CLOUD.saved(); }, saveFail);
   } catch (e) { saveFail(e); return Promise.resolve(); }
 }
 function saveFail(e) { console.error(e); toast('This world could not be saved — storage may be full', '#fca5a5', 6); }
@@ -67,11 +67,15 @@ function worldArt(cv, kind, seed) {
   }
 }
 const ago = t => { const m = (Date.now() - t) / 6e4; return m < 2 ? 'just now' : m < 60 ? `${m | 0} min ago` : m < 1440 ? `${m / 60 | 0} h ago` : m < 2880 ? 'yesterday' : `${m / 1440 | 0} days ago`; };
+// the worlds of whoever is logged in; those of other accounts on this browser stay out of the way
+async function showWorlds() {
+  let list = []; try { list = await listWorlds(); } catch (e) { console.error(e); } const own = NET.user ? list.filter(CLOUD.mine) : list;
+  renderWorlds(own); $('saveNote').textContent = saveOK ? '' : 'This browser is blocking storage, so worlds only last until you close the page.'; $('cloudNote').textContent = CLOUD.status(list.length - own.length);
+}
 async function openWorlds() {
   hideAll(); $('worlds').classList.add('show');
   $('nwName').value = ''; $('nwName').placeholder = pickName(); $('nwSeed').value = ''; syncNew();
-  let list = []; try { list = await listWorlds(); } catch (e) { console.error(e); }
-  renderWorlds(list); $('saveNote').textContent = saveOK ? '' : 'This browser is blocking storage, so worlds only last until you close the page.';
+  showWorlds(); if (CLOUD.ready) CLOUD.sync().then(c => { if (c && $('worlds').classList.contains('show') && !document.querySelector('#worldList .tx')) showWorlds(); }, () => { });
   if (!TOUCH) $('nwName').focus();
 }
 function renderWorlds(list) {
@@ -84,7 +88,7 @@ function renderWorlds(list) {
     el.querySelector('.wmeta').innerHTML = `<i class="${w.kind === '3d' ? 'k3' : 'k2'}">${w.kind === '3d' ? '3D' : '2D'}</i>${w.mode === 'creative' ? 'Creative' : 'Survival'}, day ${+w.day || 1}`; el.querySelector('.wago').textContent = 'Played ' + ago(w.played);
     el.querySelector('.wplay').setAttribute('aria-label', 'Play ' + w.name); el.querySelector('.wplay').onclick = () => playWorld(w);
     const del = el.querySelector('.wdel'); let t = 0;
-    del.onclick = async () => { if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Delete forever?'; t = setTimeout(() => { del.classList.remove('sure'); del.textContent = 'Delete'; }, 3500); return; } clearTimeout(t); await deleteWorld(w.id); renderWorlds(await listWorlds()); };
+    del.onclick = async () => { if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Delete forever?'; t = setTimeout(() => { del.classList.remove('sure'); del.textContent = 'Delete'; }, 3500); return; } clearTimeout(t); await deleteWorld(w.id); showWorlds(); };
     box.append(el);
   }
 }
@@ -102,7 +106,7 @@ function createWorld() {
 }
 async function playWorld(w) {
   if (w.kind === '3d' && !GAME3D) { $('saveNote').textContent = 'This browser cannot run 3D worlds (WebGL 2 is missing).'; return; }
-  let data = null; try { data = await getWorld(w.id); } catch (e) { console.error(e); }
+  if (CLOUD.ready) { $('saveNote').textContent = 'Opening...'; w = await CLOUD.before(w); $('saveNote').textContent = ''; } let data = null; try { data = await getWorld(w.id); } catch (e) { console.error(e); }
   if (!data) { $('saveNote').textContent = `“${w.name}” could not be opened.`; return; } launch(w, data);
 }
 let launching = false;
@@ -123,7 +127,7 @@ function loadTick(dt) {
   G.loadT += dt; const f = GAME3D.loaded(); $('loadBar').style.width = Math.round(f * 100) + '%'; if (f < .995 && G.loadT < 40) return; GAME3D.begin(); const L0 = $('loading'); L0.classList.add('bye'); setTimeout(() => L0.classList.remove('show', 'bye'), 450); saveNow(); if (!G.remote && NET.hostNext) NET.open().then(NET.chip).catch(e => say(e.message, 'bad'));
   if (G.fresh && !G.creative && GOALS3.skipWanted()) { GOALS3.skip(true); GAME3D.lock(); } else if (G.fresh && !G.creative) { STATE = 'paused'; GAME3D.unlock(); $('introPics').innerHTML = `<img src="${iconURL(I.EYE)}" alt=""><img src="${iconURL(T.EGG)}" alt=""><img src="${iconURL(I.EYE)}" alt="">`; $('intro').classList.add('show'); VOICE3.say('intro', true); } else { GAME3D.lock(); if (G.fresh) VOICE3.say('creative'); }
 }
-async function leaveWorld() { if (G && G.is3D) GAME3D.unlock(); VOICE3.hush(); await saveNow(); NET.close(); CUR = null; if (GAME3D) GAME3D.stop(); document.body.classList.remove('mode3d'); $('pops').textContent = ''; enterTitle(); NET.chip(); }
+async function leaveWorld() { if (G && G.is3D) GAME3D.unlock(); VOICE3.hush(); await saveNow(); CLOUD.saved(true); NET.close(); CUR = null; if (GAME3D) GAME3D.stop(); document.body.classList.remove('mode3d'); $('pops').textContent = ''; enterTitle(); NET.chip(); }
 
 // ---------------------------------------------------------------------
 //  Menu navigation

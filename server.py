@@ -16,9 +16,11 @@ While it runs, the Multiplayer button shows up on the GitHub page of the game. F
 
 What it does: accounts, Minecraft skins, who is online, who is in whose world, chat,
 and passing messages between the players of one world. The world itself runs in the
-game of whoever opened it, and is saved there.
+game of whoever opened it. Everybody's worlds are saved here, one folder per account,
+so they are there on every device; the browser keeps a copy for when this is off.
 
-Accounts and skins are kept in the folder "server-data" next to this file.
+Accounts, skins and worlds are kept in the folder "server-data" next to this file.
+Copy that folder to make a backup.
 Passwords never reach this server: the game proves that it knows the password instead.
 """
 import argparse, asyncio, base64, collections, gzip, hashlib, hmac, json, os, platform, re, secrets, shutil, socket
@@ -37,6 +39,8 @@ MAX_PLAYERS = 12
 TOKEN_DAYS = 90
 HOST_GRACE = 25          # seconds a world waits for its host to come back
 SKIN_BYTES = 40_000
+WORLD_ID = re.compile(r"^[a-z0-9]{4,30}$")
+WORLD_BYTES = 24_000_000                     # biggest single world, packed
 
 
 def log(*a):
@@ -177,6 +181,113 @@ def clean_skin(data):
 
 
 # ----------------------------------------------------------------------------
+#  Saved worlds
+# ----------------------------------------------------------------------------
+class Worlds:
+    """One folder per account with an index. Every world has a number, rev, that goes up with each save.
+    Whoever saves says which rev they started from, so an old copy can never overwrite newer play.
+    The version before the newest one stays next to it as <id>.old."""
+
+    def __init__(self, folder):
+        self.folder, self.known = os.path.join(folder, "worlds"), {}
+        os.makedirs(self.folder, exist_ok=True)
+        f = os.path.join(folder, "server-id")
+        if not os.path.exists(f):
+            write_safely(f, secrets.token_hex(8).encode())
+        with open(f, encoding="ascii") as q:
+            self.id = q.read().strip()
+
+    def path(self, a, *more):
+        return os.path.join(self.folder, "of-" + a["name"].lower(), *more)      # "con" or "nul" alone are no folder names on Windows
+
+    def index(self, a):
+        k = a["name"].lower()
+        if k not in self.known:
+            try:
+                with open(self.path(a, "index.json"), encoding="utf-8") as f:
+                    self.known[k] = json.load(f)
+            except FileNotFoundError:
+                self.known[k] = {"worlds": {}, "gone": {}}
+        return self.known[k]
+
+    def keep(self, a):
+        os.makedirs(self.path(a), exist_ok=True)
+        write_safely(self.path(a, "index.json"), json.dumps(self.index(a)).encode())
+
+    def about(self, a):
+        x = self.index(a)
+        return {"server": self.id, "worlds": list(x["worlds"].values()), "gone": list(x["gone"])}
+
+    def put(self, a, wid, base, meta, data):
+        x = self.index(a)
+        old = x["worlds"].get(wid)
+        if (old["rev"] if old else 0) != base:
+            return 409, {"rev": old["rev"] if old else 0}
+        if len(data) > WORLD_BYTES:
+            return 413, {"why": "This world is too big to save on the server."}
+        total = sum(w["size"] for k, w in x["worlds"].items() if k != wid) + len(data)
+        if total > CONFIG.world_limit * 1_000_000 or (not old and len(x["worlds"]) >= 200):
+            return 413, {"why": "Your account is full. Delete a world you no longer need."}
+        if shutil.disk_usage(self.folder).free < 500_000_000:
+            return 413, {"why": "The computer of the server is running out of space."}
+        os.makedirs(self.path(a), exist_ok=True)
+        f = self.path(a, wid + ".world")
+        if os.path.exists(f):
+            os.replace(f, self.path(a, wid + ".old"))
+        write_safely(f, data)
+        num = lambda k, d=0: int(meta[k]) if isinstance(meta.get(k), (int, float)) else d
+        shot = meta.get("shot")
+        x["worlds"][wid] = {
+            "id": wid, "name": clean_name(meta.get("name")), "named": num("named"), "kind": "2d" if meta.get("kind") == "2d" else "3d",
+            "mode": "creative" if meta.get("mode") == "creative" else "survival", "seed": num("seed"), "gen": num("gen", 1), "created": num("created"),
+            "played": num("played"), "day": num("day", 1), "rev": base + 1, "size": len(data), "sum": hashlib.sha256(data).hexdigest()[:16],
+            "shot": shot if isinstance(shot, str) and len(shot) < 80_000 and re.match(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$", shot) else ""}
+        x["gone"].pop(wid, None)
+        self.keep(a)
+        return 200, {"rev": base + 1}
+
+    def rename(self, a, wid, name, when):
+        w = self.index(a)["worlds"].get(wid)
+        if not w:
+            return 404, {}
+        w["name"], w["named"] = clean_name(name), int(when)
+        self.keep(a)
+        return 200, {"rev": w["rev"]}
+
+    def remove(self, a, wid):
+        x = self.index(a)
+        if x["worlds"].pop(wid, None):
+            x["gone"][wid] = int(time.time())
+            for k in sorted(x["gone"], key=x["gone"].get)[:-500]:
+                del x["gone"][k]
+            self.keep(a)
+            for end in (".world", ".old"):
+                if os.path.exists(self.path(a, wid + end)):
+                    os.remove(self.path(a, wid + end))
+        return 200, {}
+
+    def get(self, a, wid):
+        w = self.index(a)["worlds"].get(wid)
+        if not w or not os.path.exists(self.path(a, wid + ".world")):
+            return None
+        with open(self.path(a, wid + ".world"), "rb") as f:
+            return json.dumps(w).encode() + b"\n" + f.read()
+
+
+def clean_name(name):
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(name or "World")).strip()[:40] or "World"
+
+
+def write_safely(path, data):
+    """Never leaves a half written file behind, whatever happens to this computer."""
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".tmp", path)
+
+
+# ----------------------------------------------------------------------------
 #  One connected player, and one open world
 # ----------------------------------------------------------------------------
 class Player:
@@ -280,8 +391,8 @@ class Room:
 #  The server
 # ----------------------------------------------------------------------------
 class Server:
-    def __init__(self, accounts, title):
-        self.accounts, self.title, self.online, self.rooms, self.files = accounts, title, {}, {}, {}
+    def __init__(self, accounts, title, worlds):
+        self.accounts, self.title, self.online, self.rooms, self.files, self.worlds = accounts, title, {}, {}, {}, worlds
 
     async def connection(self, reader, writer):
         try:
@@ -295,8 +406,11 @@ class Server:
                 writer.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
                 await self.play(Player(self, reader, writer))
             else:
-                self.web(writer, method, path, h)
-                await asyncio.wait_for(writer.drain(), 60)
+                if path == "/api/worlds" or path.startswith("/api/worlds/"):
+                    await asyncio.wait_for(self.saves(reader, writer, method, path, h), 180)
+                else:
+                    self.web(writer, method, path, h)
+                await asyncio.wait_for(writer.drain(), 180)
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError, ConnectionError, ValueError, OSError):
             pass
         finally:
@@ -304,6 +418,46 @@ class Server:
                 writer.close()
             except Exception:
                 pass
+
+    # ---- saved worlds: GET the list or one world, PUT a new version, POST a new name, DELETE
+    async def saves(self, reader, writer, method, path, h):
+        def reply(code, body=b"", kind="application/json"):
+            body = body if isinstance(body, bytes) else json.dumps(body, separators=(",", ":")).encode()
+            text = {200: "OK", 204: "No Content", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict", 413: "Payload Too Large"}[code]
+            writer.write(("HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n"
+                          "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, PUT, POST, DELETE\r\nAccess-Control-Allow-Headers: Authorization, X-Base, Content-Type\r\n"
+                          "Access-Control-Max-Age: 86400\r\n\r\n" % (code, text, kind, len(body))).encode() + body)
+        if method == "OPTIONS":
+            return reply(204)
+        try:
+            name, _, token = h.get("authorization", "").partition(" ")[2].partition(".")
+            a = self.accounts.by_token(name, token)
+        except (Refuse, KeyError):
+            return reply(401, {"why": "Log in again."})
+        wid = path[len("/api/worlds/"):]
+        if not wid:
+            return reply(200, self.worlds.about(a)) if method == "GET" else reply(405, {})
+        if not WORLD_ID.match(wid):
+            return reply(400, {})
+        if method == "GET":
+            data = self.worlds.get(a, wid)
+            return reply(404, {}) if data is None else reply(200, data, "application/octet-stream")
+        if method == "DELETE":
+            return reply(*self.worlds.remove(a, wid))
+        if method not in ("PUT", "POST"):
+            return reply(405, {})
+        size = int(h.get("content-length", "0") or 0)
+        if size > WORLD_BYTES + 200_000:
+            return reply(413, {"why": "This world is too big to save on the server."})
+        body = await reader.readexactly(size)
+        try:
+            meta, _, data = body.partition(b"\n")
+            meta = json.loads(meta)
+            if method == "POST":
+                return reply(*self.worlds.rename(a, wid, meta["name"], meta["named"]))
+            return reply(*self.worlds.put(a, wid, int(h.get("x-base", "0")), meta, data))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return reply(400, {"why": "That did not work."})
 
     # ---- web pages
     def web(self, writer, method, path, h):
@@ -315,7 +469,7 @@ class Server:
         if method not in ("GET", "HEAD"):
             return reply(405)
         if path == "/api/status":
-            body = {"game": "chases-crafting", "v": VERSION, "name": self.title, "online": len(self.online), "worlds": len(self.rooms)}
+            body = {"game": "chases-crafting", "v": VERSION, "name": self.title, "online": len(self.online), "worlds": len(self.rooms), "saves": 1}
             return reply(200, "application/json", json.dumps(body).encode(), Access_Control_Allow_Origin="*", Cache_Control="no-store")
         m = re.match(r"^/skin/([a-z0-9_]{3,16})\.png$", path)
         if m:
@@ -692,7 +846,7 @@ async def main():
         accounts.save()
         print("%s can now pick a new password with Create Account." % a["name"])
         return
-    server = Server(accounts, CONFIG.name)
+    server = Server(accounts, CONFIG.name, Worlds(CONFIG.data))
     exe = None if CONFIG.local or CONFIG.address else cloudflared(CONFIG.data)
     try:
         listener = await asyncio.start_server(server.connection, CONFIG.host, CONFIG.port, limit=64 * 1024)
@@ -732,7 +886,8 @@ if __name__ == "__main__":
     q.add_argument("--local", action="store_true", help="only this computer and your own Wi-Fi")
     q.add_argument("--no-publish", dest="publish", action="store_false", help="do not save the address on GitHub")
     q.add_argument("--name", default="Chase's Crafting", help="name shown in the game")
-    q.add_argument("--data", default=os.path.join(HERE, "server-data"), help="folder for accounts and skins")
+    q.add_argument("--data", default=os.path.join(HERE, "server-data"), help="folder for accounts, skins and worlds")
+    q.add_argument("--world-limit", type=int, default=200, metavar="MB", help="space for the worlds of one account (default 200)")
     q.add_argument("--forget", metavar="NAME", help="let this account choose a new password, then quit")
     CONFIG = q.parse_args()
     CONFIG.children, CONFIG.stopping = [], False

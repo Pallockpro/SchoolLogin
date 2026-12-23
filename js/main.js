@@ -83,7 +83,7 @@ $('btnIntro').onclick = () => { resumeGame(); VOICE3.after('start'); }; $('btnSk
 $('goalsSkip').onclick = () => { GOALS3.skip(); GOALS3.hide(); };
 $('btnKeep').onclick = resumeGame; $('btnFinQuit').onclick = leaveWorld;
 addEventListener('pagehide', () => saveNow());
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (STATE === 'playing') pauseGame(); else saveNow(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (STATE === 'playing') pauseGame(); else saveNow(); setTimeout(() => CLOUD.saved(true), 60); } });
 $('muteBtn').onclick = () => { initAudio(); toggleMute(); };
 $('btnSound').onclick = () => { initAudio(); toggleMute(); };
 document.addEventListener('click', e => { if (e.target.closest('.bt,.wplay,.kind,.seg,.tabs button')) sfx('press'); }, true);
