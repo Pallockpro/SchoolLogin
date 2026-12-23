@@ -674,6 +674,10 @@ function soar(p, dt) {
   p.vx = x * 20; p.vy = y * 20; p.vz = z * 20; p.wearT = (p.wearT || 0) + dt; if (p.wearT >= 1) { p.wearT = 0; if (!G.creative && --p.arm[1].d <= 1) { toast('Your elytra are worn out. Mend them with leather.', '#fca5a5', 4); sfx('break'); } }
   p.windT = (p.windT || 0) - dt; if (p.windT <= 0) { p.windT = .32; sfx('soar', Math.hypot(p.vx, p.vy, p.vz)); }
 }
+// Auto-jump: on for phones and off for computers, until you choose in the options. It only jumps where that helps: at a step
+// one block high with room on top of it, never at a wall, and not while you sneak.
+const autoJump = () => OPT.jump === undefined ? TOUCH : !!OPT.jump;
+function climbs(p, vx, vz) { const v = Math.hypot(vx, vz); return p.wall && p.onGround && !p.sneak && v > .1 && autoJump() && !hits(p.x, p.y + 1.02, p.z, p.r, p.h) && !hits(p.x + vx / v * .4, p.y + 1.02, p.z + vz / v * .4, p.r, p.h); }
 let aim = null, aimM = null, aimB = null, lastSpace = 0, third = 0; // camera: 0 own eyes, 1 behind, 2 in front
 function updateP(dt) {
   const p = G.player; p.hurtT -= dt; if (!p.alive) { p.deathT += dt; return; }
@@ -692,7 +696,7 @@ function updateP(dt) {
   if (p.glide) { /* soar() did it */ } else if (p.fly) { const v = ((jump ? 1 : 0) - (K('KeyC') ? 1 : 0)) * 9; p.vy += (v - p.vy) * (1 - Math.exp(-dt * 9)); }
   else if (lad) { p.vy = jump || (p.wall && mz > 0) || (mz > 0 && p.pitch > .5) ? 3.2 : p.sneak ? 0 : -2.4; }
   else if (wet) { p.vy -= 9 * dt; if (jump) p.vy += 24 * dt; p.vy = clamp(p.vy, -4, 3.4); if (jump && p.wall) p.vy = 6; }
-  else { if ((jump || (TOUCH && p.wall && l > .4)) && p.onGround) { p.vy = 8.5; } p.vy = Math.max(-50, p.vy - 27 * dt); }
+  else { if ((jump || (l > .4 && climbs(p, tx, tz))) && p.onGround) { p.vy = 8.5; } p.vy = Math.max(-50, p.vy - 27 * dt); }
   if (p.boat && p.boat.dead) p.boat = null; if (p.boat) { row(p, p.boat, dt, mx, mz, K); target(); if (ctl) { mineNow = true; act(dt); mineNow = false; } return; }
   const was = p.onGround, fast = Math.hypot(p.vx, p.vz); move3(p, dt); if (p.glide) { if (p.vy > -12) p.peak = Math.min(p.peak, p.y + 1); if (p.wall) { const hit = (fast - Math.hypot(p.x - p.ox, p.z - p.oz) / dt) * .5 - 3; if (hit > 0) { p.invul = 0; hurt3(Math.round(hit), 'flying into a wall'); sfx('fallB'); } p.vx *= .3; p.vz *= .3; } } if (p.fly && p.onGround) p.fly = false;
   p.anim += Math.hypot(p.vx, p.vz) * dt * 2.7;
@@ -1399,7 +1403,7 @@ return {
   makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; }, wave() { HERO.swing = 1; }, film,
   net: { get, setB, ensure, chunkAt, mob, drop, hurtMob, hitBoat, newBoat, critFx, breakFor, clearB, settle, crumbs, matOf, puff, boomFx, morning, nearMe, isChest, isFurn, isDoor, ck, M3, BASE, get W() { return W; } },
   tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3).filter(k => !M3[k].own && k !== 'fball'), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,
-  shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, hurt: hurt3, looted: (x, z) => towersNear(x, z, 3).filter(t => W.chests.has(t.key) && !(W.chests.get(t.key) || []).some(s => s && s.id === I.EYE)).map(t => t.key), get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
+  shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, hurt: hurt3, looted: (x, z) => towersNear(x, z, 3).filter(t => W.chests.has(t.key) && !(W.chests.get(t.key) || []).some(s => s && s.id === I.EYE)).map(t => t.key), get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, get autoJump() { return autoJump(); }, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
   get rd() { return RD; }, set rd(v) { RD = OPT.rd = clamp(v, 3, 12); saveOpt(); }, get chunks() { return W ? W.chunks.size : 0; },
   dbg: { bench() { const t = performance.now(); for (let i = 0; i < 6; i++) genChunk(400 + i, 9); const g = (performance.now() - t) / 6, u = performance.now(); let k = 0; for (const c of W.chunks.values()) if (ready(c) && k < 10) { meshChunk(c); k++; } return [+g.toFixed(1), +((performance.now() - u) / k).toFixed(1)]; }, get W() { return W; }, get, setB, getL, ray, chunkAt, column, towersNear, genChunk, hits, mob, M3, set tier(q) { OPT.gfx = ['fast', 'fancy', 'shaders'][q]; applyGfx(); }, HS, set third(v) { third = v; } }
 };

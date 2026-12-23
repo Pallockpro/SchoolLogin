@@ -69,7 +69,7 @@ $('setFov').oninput = e => changeOption(o => { o.fov = +e.target.value; });
 $('setSens').oninput = e => changeOption(o => { o.sens = +e.target.value / 100; });
 $('oGfx').onclick = () => changeOption(o => { o.gfx = GFX[(GFX.indexOf(o.gfx) + 1) % 4]; if (o.gfx === 'auto') delete o.auto; GAME3D.applyGfx(); });
 $('oGui').onclick = () => { changeOption(o => { o.gui = ((+o.gui || 0) + 1) % 5; }); GUI3.layout(); GUI3.drawLogo(); };
-$('oRaw').onclick = () => changeOption(o => { o.raw = o.raw === 0 ? 1 : 0; }); $('oBob').onclick = () => changeOption(o => { o.bob = o.bob ? 0 : 1; });
+$('oRaw').onclick = () => changeOption(o => { o.raw = o.raw === 0 ? 1 : 0; }); $('oBob').onclick = () => changeOption(o => { o.bob = o.bob ? 0 : 1; }); $('oJump').onclick = () => changeOption(o => { o.jump = GAME3D.autoJump ? 0 : 1; });
 for (const [id, k] of [['setSfx', 'sfx'], ['setMusic', 'music'], ['setVoice', 'voice']]) $(id).oninput = e => { initAudio(); VOL[k] = +e.target.value / 100; setVol(); syncSettings(); };
 $('setSfx').onchange = () => sfx('dig', 'stone');
 $('oSubs').onclick = () => { VOL.subs = !VOL.subs; setVol(); syncSettings(); };

@@ -17,7 +17,7 @@ Press **Play** to name a new world or go back to one of your others. Worlds save
 
 ## 3D controls
 
-Every key can be changed under **Options → Key Binds**. Field of view, camera sensitivity, graphics, view distance and volumes are in Options too. **Mouse Input: Raw** reads the mouse directly, which stops the view from jumping; switch it to System if turning feels too fast or slow for you and the sensitivity slider is not enough.
+Every key can be changed under **Options → Key Binds**. Field of view, camera sensitivity, graphics, view distance and volumes are in Options too. **Auto-Jump** makes you jump by itself at a step one block high; it is off on computers and on for phones until you change it. **Mouse Input: Raw** reads the mouse directly, which stops the view from jumping; switch it to System if turning feels too fast or slow for you and the sensitivity slider is not enough.
 
 | Key | Action |
 |---|---|
