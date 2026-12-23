@@ -16,7 +16,18 @@ function layout() {
   const w = innerWidth, h = innerHeight, d = window.devicePixelRatio || 1, fit = TOUCH ? Math.min(w / 186, h / 196) : Math.min(w / 330, h / 236), lim = Math.max(1, Math.floor(fit * d) / d); let v = Math.min(lim, TOUCH ? 3 : 4);
   if (!TOUCH) v = Math.max(1, Math.floor(v)); const want = GAME3D && +GAME3D.OPT.gui; if (want) v = Math.min(want, Math.max(1, lim)); k = v; document.documentElement.style.setProperty('--k', k + 'px'); document.body.classList.toggle('slim', w < 330 * k);
 }
-addEventListener('resize', () => { layout(); drawLogo(); });
+addEventListener('resize', () => { layout(); drawLogo(); placeHero(); });
+// Where the character stands on the title screen: right of the logo, as tall as fits. The menu makes room for it by moving
+// a little to the left. Upright phones get it under the buttons. Tiny windows keep the small button with your face.
+const beside = () => innerWidth >= 330 * k && innerWidth > innerHeight * 1.05;   // is there room next to the buttons?
+function placeHero() {
+  const t = $('titleScreen'), e = $('hero'), w = innerWidth, h = innerHeight; if (!t.clientWidth) return; const side = beside(), below = !side && h >= 300 * k, W = parseFloat($('logoCv').style.width) || 200 * k, C = t.querySelector('.col'); t.dataset.hero = side ? 'side' : below ? 'below' : 'none'; e.style.cssText = t.style.paddingRight = '';
+  if (below) { e.style.width = 130 * k + 'px'; e.style.height = Math.round(clamp(h - $('logoCv').offsetHeight - C.offsetHeight - 84 * k, 110 * k, 215 * k)) + 'px'; return; } if (!side) return;
+  // T: name and hint, S: how wide the character is for its height, m: free space beside the logo, s: how far the menu moves
+  const T = 30 * k, S = .46, m = (w - Math.max(W, 200 * k)) / 2, best = Math.min(h * .84, 330 * k), s = clamp(S * (best - T) + 16 * k - m, 0, Math.max(0, m - 4 * k)), H = Math.min(best, (m + s - 16 * k) / S + T); t.style.paddingRight = s > 1 ? Math.round(s * 2 + 6 * k) + 'px' : '';
+  const wide = Math.max(S * (H - T), 116 * k), x = Math.min(w - 2 * k - wide / 2, w - 4 * k - S * (H - T) / 2 - Math.max(0, m + s - 16 * k - S * (H - T)) * .4), low = h * .965; Object.assign(e.style, { left: Math.round(x - wide / 2) + 'px', width: Math.round(wide) + 'px', top: Math.round(low - H) + 'px', height: Math.round(H) + 'px' });
+}
+{ const o = new ResizeObserver(placeHero); for (const n of [$('titleScreen'), document.querySelector('#titleScreen .col'), $('logoCv')]) o.observe(n); }
 
 // ---------------------------------------------------------------------
 //  HUD pictures
@@ -236,7 +247,7 @@ function drawLogo() {
   const word = (str, X, Y, s, side, dep) => { const on = new Set(); let q = 0; for (const l of str) { LET[l].forEach((r, b) => [...r].forEach((ch, a) => { if (ch === '#') for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) on.add((X + (q + a) * s + i) + ',' + (Y + b * s + j)); })); q += LET[l][0].length + 1; } const P = [...on].map(v => v.split(',').map(Number));
     x.fillStyle = '#17120d'; for (const [a, b] of P) x.fillRect(a - 1, b - 1, 3, 3 + dep); for (let d = dep; d > 0; d--) for (const [a, b] of P) { const t = px(side, a, b + d); x.fillStyle = `rgb(${t.map(v => v * .42 | 0)})`; x.fillRect(a, b + d, 1, 1); }
     for (const [a, b] of P) { const has = (i, j) => on.has(i + ',' + j); let t = px(side, a, b), top = 0; while (top < 4 && has(a, b - top - 1)) top++; if (side === 'dirt' && top < 2 + ((a * 7 + 3) % 3 ? 0 : 1)) t = px('gtop1', a, b).map(v => Math.min(255, v * 1.12)); const f = !has(a, b - 1) ? 1.22 : !has(a - 1, b) ? 1.12 : !has(a + 1, b) || !has(a, b + 1) ? .74 : side === 'dirt' ? 1.12 : 1.05; x.fillStyle = `rgb(${t.map(v => Math.min(255, v * f) | 0)})`; x.fillRect(a, b, 1, 1); } };
-  word(W1, Math.round((wide - w1) / 2), 2, sm, 'stone', 3); word(W2, 5, 5 * sm + 10, B, 'dirt', 5); const z = Math.max(1, Math.min(innerWidth * .92 / wide, innerHeight * .34 / H, k * 1.6)); c.style.width = wide * z + 'px'; c.style.height = H * z + 'px'; c.parentElement.style.setProperty('--z', z + 'px');
+  word(W1, Math.round((wide - w1) / 2), 2, sm, 'stone', 3); word(W2, 5, 5 * sm + 10, B, 'dirt', 5); const z = Math.max(1, Math.min((beside() ? innerWidth - 118 * k : innerWidth) * .92 / wide, innerHeight * .34 / H, k * 1.6)); c.style.width = wide * z + 'px'; c.style.height = H * z + 'px'; c.parentElement.style.setProperty('--z', z + 'px');
 }
 return { pics, get open3() { return invOpen && mode.kind === 'furnace' ? mode.key : ''; }, takeFromGrid(id, n) { for (let i = 0; i < 9 && n > 0; i++) if (grid[i] && grid[i].id === id) { const c = Math.min(n, grid[i].n); grid[i].n -= c; n -= c; if (!grid[i].n) grid[i] = null; } }, takeResult, pick(i) { lay(BLOCKS3.RC[i], false); }, page(d) { book.page += d; sfx('click'); render(); }, peek(el, x, y) { peeking = !!el; if (el) { mouse.x = x; mouse.y = y - 60; } tip(el); }, loose: () => [cursorSlot, ...grid].filter(Boolean), cell(i) { const B = bar(); return { x: B.x + (3 + i * 20) * B.b, y: B.y + 4 * B.b, s: 16 * B.b }; }, hud, layout, hit, open, close, render, tick, ref, quick, use, key, skins, drawLogo, held, get k() { return k; }, toggleInfo() { info = !info; }, toggleHud() { hideHud = !hideHud; }, reset() { stacks.fill(null); pops.fill(0); selX = null; goalWas = ''; hpWas = 20; }, book };
 })();

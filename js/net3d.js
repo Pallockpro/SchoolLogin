@@ -15,7 +15,7 @@ async function published(now) { // GitHub answers 60 questions an hour; its file
   for (const [url, head] of [[`https://api.github.com/repos/${SERVER_REPO}/contents/${file}?ref=${branch}`, { Accept: 'application/vnd.github.raw+json' }], [`https://raw.githubusercontent.com/${SERVER_REPO}/${branch}/${file}`, {}]]) { try { const r = await fetch(url, { headers: head, cache: 'no-store' }); if (r.status === 404) { found = ''; return found; } if (!r.ok) continue; const u = String((await r.json()).url || ''); found = /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(u) ? u : ''; return found; } catch (e) { } } return found;
 }
 const ROUNDS = 20000, KEY = 'chasesCrafting.account', SKINKEY = 'chasesCrafting.skin';
-let base = '', up = false, info = null, ws = null, me = null, saved = null, job = null, joined = '', opened = null, tries = 0, wanted = false;
+let base = '', up = false, info = null, ws = null, me = null, saved = null, job = null, joined = '', opened = null, tries = 0, wanted = false, looked = false;
 try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { }
 const store = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch (e) { } };
 
@@ -127,7 +127,7 @@ const roster = () => [{ id: SHARE.me, name: me ? me.name : 'You', face, ms: lag 
 let tabT = 0;
 function tabList(on) { const box = $('tabList'); clearInterval(tabT); if (!on || !SHARE.role || SHARE.loading) { box.classList.remove('show'); return; } const draw = () => { const l = $('tabRows'); l.textContent = ''; for (const q of roster()) l.append(member(q.name, q.face, q.ms, q.id === SHARE.hostId)); l.classList.toggle('two', l.children.length > 6); }; $('tabName').textContent = G.remote ? G.remote.name : CUR ? CUR.name : ''; draw(); box.classList.add('show'); tabT = setInterval(draw, 500); }
 function chip() { // the button with your name and face on the title screen
-  const e = $('meChip'); $('btnMulti').hidden = !up; e.hidden = !GAME3D; e.querySelector('span').textContent = me ? me.name : saved && up ? saved.name : 'Skin'; drawFace(e.querySelector('canvas'), face);
+  const e = $('meChip'), q = $('hero'), s = $('netState'); $('btnMulti').hidden = !up; e.hidden = q.hidden = !GAME3D; $('heroName').textContent = me ? me.name : saved ? saved.name : own ? 'You' : 'Chase'; q.classList.toggle('fresh', !own); s.classList.toggle('on', up); s.textContent = !looked ? '' : up ? me ? `Online as ${me.name}` : 'Server is online' : 'Server is off, singleplayer only'; e.querySelector('span').textContent = me ? me.name : saved && up ? saved.name : 'Skin'; drawFace(e.querySelector('canvas'), face);
   $('btnShare').hidden = !(up && G && G.is3D && !G.isTitle && SHARE.role !== 'guest'); $('btnShare').textContent = SHARE.role === 'host' ? 'Close to Friends' : 'Open to Friends';
 }
 let mode = 'new', after = null;
@@ -167,10 +167,12 @@ function people(box) { box.textContent = ''; if (!SHARE.role) return; for (const
 //  Start-up
 // ---------------------------------------------------------------------
 async function start() {
-  if (own) await wear(own); chip(); const first = await look(); chip(); if (first && GAME3D) { if (!saved) { if (STATE === 'title' && showing('titleScreen')) account(); } else resume().then(() => { chip(); fetchOwn(); }).catch(() => { chip(); if (!saved && STATE === 'title' && showing('titleScreen')) account(); }); }
+  if (own) await wear(own); chip(); const first = await look(); looked = true; chip(); if (first && GAME3D) { if (!saved) { if (STATE === 'title' && showing('titleScreen')) account(); } else resume().then(() => { chip(); fetchOwn(); }).catch(() => { chip(); if (!saved && STATE === 'title' && showing('titleScreen')) account(); }); }
   setInterval(async () => { if (STATE !== 'title' && !(STATE === 'paused' && !SHARE.role)) return; if (document.hidden || (ws && ws.readyState === 1)) return; const was = up; await look(); if (was !== up) { chip(); if (up && saved) CLOUD.sync().catch(() => { }); } }, 12000); let beats = 0; setInterval(() => { if (SHARE.role || beats++ % 5 === 0) post({ t: 'ping', c: performance.now() }); }, 2500);
 }
 $('btnMulti').onclick = () => { initAudio(); showMulti(); }; $('meChip').onclick = () => { initAudio(); skinScreen(); };
+// a click on your character asks for a skin at once; the screen behind it has the rest (arms, back to Chase). A skin can be dropped on it too.
+{ const h = $('hero'), stop = e => e.preventDefault(); h.onclick = () => { initAudio(); sfx('click'); skinScreen(); $('skinFile').click(); }; h.onpointerenter = h.onfocus = () => GAME3D && GAME3D.wave(); $('titleScreen').addEventListener('dragover', stop); $('titleScreen').addEventListener('drop', e => { stop(e); const f = GAME3D && e.dataTransfer.files[0]; if (f) { skinScreen(); pickSkin(f); } }); }
 for (const b of document.querySelectorAll('#acTabs button')) b.onclick = () => tab(b.dataset.m); $('acForm').onsubmit = e => { e.preventDefault(); submit(); };
 $('mForm').onsubmit = e => { e.preventDefault(); join($('mWho').value); }; $('mBack').onclick = () => enterTitleMenu(); $('mOut').onclick = () => { logout(); account(showMulti); };
 $('skinFile').onchange = e => { pickSkin(e.target.files[0]); e.target.value = ''; }; $('skinUp').onclick = () => $('skinFile').click(); $('skinArms').onclick = () => { trying.slim = !trying.slim; paint(); }; $('skinOff').onclick = () => { trying = null; paint(); }; $('skinDone').onclick = skinDone;

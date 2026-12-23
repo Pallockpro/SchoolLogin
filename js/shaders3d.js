@@ -199,6 +199,7 @@ const ADD = HEAD + `in vec2 vP; uniform sampler2D uTex; uniform vec2 uPx; out ve
 const FINAL = HEAD + `in vec2 vP; uniform sampler2D uScene, uBloom; uniform float uTime, uExpo, uWet, uBl; out vec4 o;
   vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14), 0., 1.); }
   void main(){ vec2 u = vP*.5+.5; if (uWet > .5) u += vec2(sin(u.y*22.+uTime*2.1), cos(u.x*18.+uTime*1.7))*.0028; vec3 c = texture(uScene, u).rgb + texture(uBloom, u).rgb*uBl; c = aces(c*uExpo); float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, 1.14); c *= 1. - .2*pow(length(vP)*.72, 3.); c = pow(clamp(c, 0., 1.), vec3(1./2.2)); c += (fract(52.98*fract(dot(gl_FragCoord.xy, vec2(.0671,.00584)))) - .5)/255.; o = vec4(c, dot(c, vec3(.299,.587,.114))); }`;
+const PIC = HEAD + `in vec2 vP; uniform sampler2D uTex; out vec4 o; void main(){ o = texture(uTex, vP*.5+.5); }`;   // a finished picture, as it is
 const FXAA = HEAD + `in vec2 vP; uniform sampler2D uTex; uniform vec2 uPx; out vec4 o;
   void main(){ vec2 u = vP*.5+.5; vec4 m = texture(uTex, u); float a = texture(uTex, u+vec2(-1,-1)*uPx).a, b = texture(uTex, u+vec2(1,-1)*uPx).a, c = texture(uTex, u+vec2(-1,1)*uPx).a, d = texture(uTex, u+vec2(1,1)*uPx).a, lo = min(m.a, min(min(a,b),min(c,d))), hi = max(m.a, max(max(a,b),max(c,d)));
     if (hi - lo < max(.09, hi*.2)) { o = vec4(m.rgb, 1.); return; } vec2 g = vec2(-((a+b)-(c+d)), (a+c)-(b+d)); float k = 1./(min(abs(g.x), abs(g.y)) + max((a+b+c+d)*.03, .008)); g = clamp(g*k, -6., 6.)*uPx;
@@ -211,7 +212,7 @@ const shEntVS = HEAD + `in vec3 aP; in vec2 aU; in vec4 aC; in vec4 aE; uniform 
 const shEntFS = HEAD + `in vec2 vU; in float vA; uniform sampler2D uTex; void main(){ if (texture(uTex, vU).a*vA < .5) discard; }`;
 
 const C3 = ['aP', 'aT', 'aL'], E4 = ['aP', 'aU', 'aC', 'aE'];
-return Object.assign({ chunk: [chunkVS, chunkFS, C3], water: [chunkVS, waterFS, C3], ent: [entVS, entFS, E4], sky: [quadVS, skyFS, ['aP']] },
+return Object.assign({ chunk: [chunkVS, chunkFS, C3], water: [chunkVS, waterFS, C3], ent: [entVS, entFS, E4], sky: [quadVS, skyFS, ['aP']], pic: [quadVS, PIC, ['aP']] },
   Q ? { down: [quadVS, DOWN, ['aP']], up: [quadVS, UP, ['aP']], final: [quadVS, FINAL, ['aP']], fxaa: [quadVS, FXAA, ['aP']], shChunk: [shChunkVS, shChunkFS, C3], shEnt: [shEntVS, shEntFS, E4] } : {},
   Q > 1 ? { beams: [quadVS, BEAMS, ['aP']], add: [quadVS, ADD, ['aP']] } : {});
 };

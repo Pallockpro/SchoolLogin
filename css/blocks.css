@@ -29,6 +29,15 @@ body.soft #gl{filter:blur(calc(3*var(--k))) brightness(.82);transform:scale(1.03
 .splash{position:absolute;right:calc(-6*var(--k));bottom:calc(-7*var(--k));font:var(--fs)/1 var(--px);color:#ffe94a;text-shadow:var(--k) var(--k) 0 #3f3a10;transform:rotate(-14deg);animation:beat .5s ease-in-out infinite alternate;white-space:nowrap}
 @keyframes beat{to{transform:rotate(-14deg) scale(1.07)}}
 .best{min-height:calc(10*var(--k));text-shadow:var(--k) var(--k) 0 #3a3a3a;color:#ffe9a8}
+.netState{position:absolute;left:calc(5*var(--k));bottom:calc(4*var(--k));color:#e3e3e3;text-shadow:var(--k) var(--k) 0 #2a2a2a}.netState::before{content:"";display:inline-block;width:calc(5*var(--k));height:calc(5*var(--k));margin-right:calc(4*var(--k));background:#8a8a8a;box-shadow:var(--k) var(--k) 0 rgba(0,0,0,.6)}.netState.on::before{background:#5fe04a}.netState:empty{display:none}
+/* you, next to the buttons: the name, room for the character (drawn by hero() in the 3D scene) and a hint */
+.hero{appearance:none;border:0;background:none;padding:0;color:#fff;font:var(--fs)/1 var(--px);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:calc(2*var(--k));outline:none;-webkit-tap-highlight-color:transparent}
+#titleScreen[data-hero=side] .hero{position:absolute}#titleScreen[data-hero=none] .hero{display:none}#titleScreen:not([data-hero=none]) .hero:not([hidden])~.me{display:none}#titleScreen[data-hero=below] .netState{display:none}
+.heroName{background:rgba(0,0,0,.42);padding:calc(3*var(--k)) calc(5*var(--k)) calc(2*var(--k));text-shadow:var(--k) var(--k) 0 #2a2a2a;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.heroBox{flex:1;min-height:0;width:100%}
+.heroTip{color:#ffffb0;background:rgba(0,0,0,.42);padding:calc(3*var(--k)) calc(5*var(--k)) calc(2*var(--k));text-shadow:var(--k) var(--k) 0 #2a2a2a;opacity:0;transition:opacity .15s;white-space:nowrap}
+body.touch .heroTip .touchOnly{display:inline}
+.hero:hover .heroTip,.hero:focus-visible .heroTip,.hero.fresh .heroTip,body.touch .heroTip{opacity:1}.hero:hover .heroName,.hero:focus-visible .heroName{background:rgba(70,90,160,.62)}.hero:focus-visible .heroName{box-shadow:0 0 0 var(--k) #fff}
 .rotateTip{position:absolute;bottom:calc(8*var(--k));font:inherit;background:rgba(0,0,0,.5);border-radius:0;margin:0;padding:calc(3*var(--k)) calc(6*var(--k));color:#ffe9a8}
 /* dark band the lists and forms sit in, with a bar of buttons under it */
 .field{width:100vw;flex:0 1 auto;min-height:0;overflow:auto;padding:calc(8*var(--k)) max(calc(8*var(--k)),calc(50vw - 170*var(--k)));background:rgba(0,0,0,.44);border:solid rgba(255,255,255,.22);border-width:var(--k) 0;box-shadow:0 calc(-1*var(--k)) 0 rgba(0,0,0,.6),0 var(--k) 0 rgba(0,0,0,.6);scrollbar-color:#a8a8a8 #000;scrollbar-width:thin}
@@ -189,6 +198,6 @@ h3.lab{font-size:inherit}.warn{color:#ff9c8a;min-height:1.4em;text-align:center}
 /* ---------- small screens ---------- */
 @media (max-width:640px){body:not(.mode3d) #tChat{right:calc(70px + 60px*var(--tb,1));bottom:278px}}
 @media (max-width:760px){#multi .field{padding-inline:max(calc(8*var(--k)),calc(50vw - 110*var(--k)))}.wcols.two2,.howGrid{grid-template-columns:minmax(0,1fr)}.wcols.two2{padding-inline:max(calc(8*var(--k)),calc(50vw - 110*var(--k)))}#myWorlds{order:-1}.opts{grid-template-columns:minmax(0,calc(200*var(--k)))}}
-@media (max-height:460px){.logo{margin-bottom:calc(10*var(--k))}.menu{gap:calc(3*var(--k))}.menu h2{margin:0}}
+@media (max-height:460px){.logo{margin-bottom:calc(12*var(--k))}.splash{bottom:calc(1*var(--k))}.menu{gap:calc(3*var(--k))}.menu h2{margin:0}}
 @media (prefers-reduced-motion:reduce){.menu,.card,.iwrap,.gwin,.pop,.splash,.gnode.now,#inv3{animation:none}}
 .two.solo .bt:last-child{flex:1}

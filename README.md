@@ -128,7 +128,7 @@ python server.py
 
 **Your worlds are saved to your account** on the server, single player and hosted ones, once a minute and when you leave. Log in on another device and they are there. This browser keeps a copy, so you can go on when the server is off; what you did goes to your account when it is back. If a world was played in two places separately, the version on the server counts and yours is kept as a copy next to it. The server keeps them in `server-data/worlds`, one folder per account, and the version before the newest one as a safety net. One account has room for 200 MB; `--world-limit` changes that. To back everything up, copy the folder `server-data`.
 
-**Skins.** Any Minecraft skin works: a PNG with 64x64 pixels, or an old one with 64x32. Slim arms are recognised. Click your name on the title screen to change it. Your skin is saved to your account, and everybody in a world sees it.
+**Skins.** Any Minecraft skin works: a PNG with 64x64 pixels, or an old one with 64x32. Slim arms are recognised. Click your character on the title screen to change it, or drop the picture there. Your skin is saved to your account, and everybody in a world sees it.
 
 **Accounts** are in the folder `server-data` next to `server.py`. The server never sees passwords, only a proof that the player knows them. Still, use a password that you use nowhere else. Somebody forgot theirs? `python server.py --forget NAME` lets them choose a new one.
 

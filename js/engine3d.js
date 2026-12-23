@@ -1035,6 +1035,30 @@ function doll(dt) {
   gl.disable(gl.SCISSOR_TEST); const x = c2.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, cv.height - h, w, h, 0, 0, W2, H2);
 }
 
+// You on the title screen, standing on a block of grass next to the buttons. Head and body turn to the mouse. The place is
+// the element #heroBox. It is drawn on its own with smooth edges and then laid over the finished picture.
+const HERO = { x: 0, y: 0, at: -1e9, touch: false, turn: -.5, nod: 0, swing: 0, t: null };
+for (const n of ['pointermove', 'pointerdown']) addEventListener(n, e => { HERO.x = e.clientX; HERO.y = e.clientY; HERO.at = performance.now(); HERO.touch = e.pointerType !== 'mouse'; }, { passive: true });
+document.addEventListener('mouseleave', () => { HERO.at = -1e9; });   // nobody to look at
+function heroPicture(w, h) {
+  let o = HERO.t; if (o && o.w === w && o.h === h) return o; if (o) { gl.deleteFramebuffer(o.m); gl.deleteRenderbuffer(o.c); gl.deleteRenderbuffer(o.z); freeOne(o); }
+  o = HERO.t = newTarget(w, h, false, gl.RGBA8); o.m = gl.createFramebuffer(); o.c = gl.createRenderbuffer(); o.z = gl.createRenderbuffer(); const n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)); gl.bindFramebuffer(gl.FRAMEBUFFER, o.m);
+  gl.bindRenderbuffer(gl.RENDERBUFFER, o.c); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA8, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, o.c); gl.bindRenderbuffer(gl.RENDERBUFFER, o.z); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, o.z); return o;
+}
+function hero(dt) {
+  const el = $('heroBox'), b = el && el.getBoundingClientRect(); if (!b || b.width < 8 || b.height < 8) return; const d = cv.width / innerWidth, w = Math.round(b.width * d), h = Math.round(b.height * d), X = Math.round(b.left * d), Y = cv.height - Math.round(b.top * d) - h;
+  // where to look: at the mouse, or at the finger for a while after a touch, otherwise around
+  const seen = performance.now() - HERO.at < (HERO.touch ? 3500 : 1e8), R = b.height * .8, tx = seen ? Math.atan((HERO.x - b.left - b.width / 2) / R) : -.35 + Math.sin(T3 * .45) * .5, ty = seen ? -Math.atan((HERO.y - b.top - b.height * .2) / R) : Math.sin(T3 * .31) * .14, k = 1 - Math.exp(-dt * (seen ? 11 : 2.5));
+  HERO.turn = lerp(HERO.turn, tx, k); HERO.nod = lerp(HERO.nod, ty, k); HERO.swing = Math.max(0, HERO.swing - dt * 2.6);
+  const o = heroPicture(w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, o.m); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
+  bindT(1, texI); bindT(2, texS); bindT(0, texA, gl.TEXTURE_2D_ARRAY); const keep = E0, eu = skyNow(G.time).dusk; ES = 255; EB = 0; ER = 0;
+  E0 = Object.assign({}, keep, { vp: persp(.42, w / h, .1, 30), sun: [0, 1, 0], lit: norm3([-.5, .62, .7]), litC: [lerp(1.55, 1.7, eu), lerp(1.45, 1.12, eu), lerp(1.3, .82, eu)], amb: [.56, .60, .72], held: [0, 0, 0], glow: [0, 0, 0], fog: [900, 1000, 0, 0], deep: 0, end: 0, expo: 1.05, out: 1, shOn: 0 });
+  const base = mMul(mT(0, 0, -7.35), mMul(mX(.17), mT(0, -.52, 0))), you = Object.create(G.player); Object.assign(you, { arm: [null, null, null, null], swing: HERO.swing, boat: null, bow: 0, eat: 0, hurtT: 0, po: null }); Object.defineProperty(you, 'held', { value: null });
+  wHd.v = 0; box(wHd, -.5, -1, -.5, .5, 0, .5, FACE[T.GRASS], 255, 0, { M: mMul(base, mY(-.62)) }); flushC(wHd);
+  drawChase(mMul(base, mY(Math.PI + HERO.turn * .34)), you, { doll: true, skin: mySkin, hy: HERO.turn * .56, hp: HERO.nod * .8, lx: -clamp(HERO.turn * .9, -1, 1) || .001 }); E0 = keep;
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, o.m); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, o.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(X, Y, w, h); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); full(PR.pic, o.t); tri(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(null); gl.viewport(0, 0, cv.width, cv.height);
+}
 
 // ---- light and weather of the moment, handed to every shader
 let E0 = null;
@@ -1108,7 +1132,7 @@ function drawAll(dt) {
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.beams.f); gl.viewport(0, 0, RT.beams.w, RT.beams.h); const u = env(PR.beams, E); gl.uniform3fv(u.uR, R2); gl.uniform3fv(u.uU, U2); gl.uniform3fv(u.uF, d); gl.uniform1f(u.uHaze, .0024 + S.dusk * .0062 + S.night * .009); tri();
     gl.bindFramebuffer(gl.FRAMEBUFFER, RT.main.f); gl.viewport(0, 0, w, h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); full(PR.add, RT.beams.t, [1 / RT.beams.w, 1 / RT.beams.h]); tri(); gl.enable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
   gl.depthMask(true); if (!third && p.alive && !look3) hand3d(p, dt, asp, E, R2, U2, d);
-  if (Q) finish(w, h, wet, E); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+  if (Q) finish(w, h, wet, E); gl.disable(gl.BLEND); gl.bindVertexArray(null); if (look3 && !figure) hero(dt);
   if (wantShot) { const f = wantShot; wantShot = null; const c = document.createElement('canvas'), s = Math.min(cv.width / 16, cv.height / 9); c.width = 256; c.height = 144; c.getContext('2d').drawImage(cv, (cv.width - s * 16) / 2, (cv.height - s * 9) / 2, s * 16, s * 9, 0, 0, 256, 144); f(c.toDataURL('image/jpeg', .82)); }
 }
 let third3 = 1, eyeL = 1, heldL = [0, 0, 0];
@@ -1327,7 +1351,7 @@ NETHER3.bind({ get, setB, ensure, solid, mob, crew, nearest, sees, arrow, hurtAn
 END3.bind({ get, setB, ensure, mob, crew, arrow, hurtAny, hurt3, nearMe, puff, part3, boomFx });
 return {
   chestReady, get openChest() { return (invOpen && chestKey) || (opening && opening.k) || ''; },
-  makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; },
+  makeSkin, freeSkin, get mySkin() { return mySkin; }, set mySkin(k) { const o = mySkin; mySkin = k; if (o && o !== k && (!figure || figure.skin !== o)) freeSkin(o); }, set figure(f) { figure = f; }, wave() { HERO.swing = 1; },
   net: { get, setB, ensure, chunkAt, mob, drop, hurtMob, hitBoat, newBoat, critFx, breakFor, clearB, settle, crumbs, matOf, puff, boomFx, morning, nearMe, isChest, isFurn, isDoor, ck, M3, BASE, get W() { return W; } },
   tp, summon, locate, PLACES, command, mobKinds: Object.keys(M3).filter(k => !M3[k].own && k !== 'fball'), wantLock, start, stop, save, loaded, begin, title, titleTick, update: update3, render: render3, respawn: respawn3, throwItem, placeName, nextTower, project, lock, unlock, look, key, pickBlock,
   shot(f) { wantShot = f; }, aimMob: () => aimM, aimBoat: () => aimB, aimAt, pick, get tapping() { return tapping(); }, inSight: (x, y, z) => { const p = G.player, l = Math.hypot(x - camX, y - camY, z - camZ) || 1; return !ray(camX, camY, camZ, (x - camX) / l || 1e-6, (y - camY) / l || 1e-6, (z - camZ) / l || 1e-6, l, true); }, hitBy(dmg, dx, dz, name) { hurt3(dmg, name, dx, dz); }, hurt: hurt3, looted: (x, z) => towersNear(x, z, 3).filter(t => W.chests.has(t.key) && !(W.chests.get(t.key) || []).some(s => s && s.id === I.EYE)).map(t => t.key), get aim() { return aim; }, get third() { return third; }, get free() { return freeLook; }, locked, OPT, saveOpt, applyGfx, get tier() { return Q; }, get scale() { return scale; }, gpu: gpuName,
