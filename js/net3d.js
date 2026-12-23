@@ -64,7 +64,9 @@ function hear(m) {
   else if (m.t === 'skin') { if (!m.me) SHARE.meet(m); } else if (m.t === 'wait') wait(m.why); else if (m.t === 'back') { SHARE.guest({ me: SHARE.me, host: m.host, members: m.members }); }
   else if (m.t === 'shut') { if (m.final) { wanted = false; me = null; } joined = ''; opened = null; ended(m.why); }
 }
-function entered(m) { me = { id: m.id, name: m.name, skin: m.skin, slim: m.slim }; if (m.token) store(KEY, saved = { name: m.name, token: m.token, at: base }); wanted = true; tries = 0; chip(); setTimeout(() => CLOUD.sync().catch(() => { }), 300); }
+// the server may have been updated while this page was open: ask again what it can do
+async function fresh() { try { const j = await (await fetch(base + '/api/status', { cache: 'no-store' })).json(); if (j && j.game === 'chases-crafting') info = j; } catch (e) { } }
+function entered(m) { me = { id: m.id, name: m.name, skin: m.skin, slim: m.slim }; if (m.token) store(KEY, saved = { name: m.name, token: m.token, at: base }); wanted = true; tries = 0; chip(); setTimeout(() => fresh().then(() => CLOUD.sync()).catch(() => { }), 300); }
 async function create(name, pw) { await connect(); const salt = hex(crypto.getRandomValues(new Uint8Array(16))), k = derive(pw, salt, ROUNDS); entered(await ask({ t: 'new', name, salt, rounds: ROUNDS, key: hex(k.key) }, 'in')); }
 async function login(name, pw) { await connect(); const s = await ask({ t: 'salt', name }, 'salt'), k = derive(pw, s.salt, s.rounds), mask = keyed(k.key)(bytes(s.nonce + s.name.toLowerCase())); entered(await ask({ t: 'proof', name: s.name, proof: hex(k.client.map((v, i) => v ^ mask[i])) }, 'in')); }
 async function resume() { await connect(); if (me && wanted && ws.known) return; try { entered(await ask({ t: 'token', name: saved.name, token: saved.token }, 'in')); ws.known = true; } catch (e) { if (e.message === 'again') { store(KEY, saved = null); me = null; } throw e; } }
